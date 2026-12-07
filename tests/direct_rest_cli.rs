@@ -206,6 +206,46 @@ fn native_reads_make_one_rest_request_each_and_preserve_full_json_and_cursors() 
 }
 
 #[test]
+fn quick_memo_list_preserves_status_and_cursor_with_one_scoped_rest_request() {
+    let page = json!({
+        "items": [{"id": ID, "content": "日本語のメモ", "status": "ready", "revision": 2,
+                   "recommendations": [{"goal_id": ID}]}],
+        "next_cursor": "next+/="
+    });
+    let fixture = Fixture::new(vec![("200 OK", json!({"data": page.clone()}))]);
+    let organization = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    let output = fixture.run(
+        "test-token",
+        &[
+            "quick-memo",
+            "list",
+            "--cursor",
+            "opaque+/=",
+            "--limit",
+            "5",
+            "--org",
+            organization,
+        ],
+    );
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert_eq!(
+        serde_json::from_slice::<Value>(&output.stdout).unwrap(),
+        page
+    );
+    assert_eq!(
+        fixture.paths(),
+        vec!["GET /api/v2/quick-memos?limit=5&cursor=opaque%2B%2F%3D HTTP/1.1"]
+    );
+    assert!(
+        fixture.requests.lock().unwrap()[0].contains(&format!("x-organization-id: {organization}"))
+    );
+}
+
+#[test]
 fn org_root_reads_use_v2_routes_with_the_argument_organization_header() {
     // 既定の組織（ADDNESS_ORG_ID）と違う組織を引数で渡し、その組織が URL とヘッダーの両方に載ることを確かめる。
     const OTHER: &str = "99999999-8888-4777-8666-555555555555";

@@ -150,8 +150,10 @@ CLIから叩く実装対象として扱わない（DoDの分母から除外す�
 | GET | /api/v1/team/organizations/:id | `org get` | 実装済み |
 | DELETE | /api/v1/team/organizations/:id | `org rm` | 実装済み |
 | GET | /api/v1/team/organizations/:id/organization_members | - | 対象外（v1レガシー重複: v2 members系で代替可能） |
-| GET | /api/v1/team/organizations/:id/root_owner | `org root-owner` | 実装済み |
-| GET | /api/v1/team/organizations/:id/accessible_root | `org accessible-root` | 実装済み |
+| GET | /api/v1/team/organizations/:id/root_owner | - | 対象外（v1レガシー重複: v2 `org root-owner` で代替済み） |
+| GET | /api/v2/organizations/:id/root-owner | `org root-owner` | 実装済み |
+| GET | /api/v1/team/organizations/:id/accessible_root | - | 対象外（v1レガシー重複: v2 `org accessible-root` で代替済み） |
+| GET | /api/v2/organizations/:id/accessible-root | `org accessible-root` | 実装済み |
 | GET | /api/v1/team/organizations/:id/ai_agent_member | `org ai-agent-member` | 実装済み |
 | GET | /api/v1/team/organizations/:id/access-state | `org access-state` | 実装済み |
 | POST | /api/v1/team/organizations/:id/push_tokens | `org push-token-register` | 実装済み |
@@ -409,7 +411,7 @@ comment mutation は Goal Issue v2 を優先し、v2 で表現できない legac
 
 ## 16. アクティビティログ (Activity Log)
 
-メンバー別/ゴール別/サマリ（v1）、ゴールサマリ（v2）: 全4本 **実装済み**（`activity list` / `activity goal` / `activity summary` / `activity goal-summary`）。
+メンバー別/ゴール別/サマリ/ゴールサマリ（すべて v2 の `/api/v2/organizations/:id/activity-logs*`）: 全4本 **実装済み**（`activity list` / `activity goal` / `activity summary` / `activity goal-summary`）。v1 の `/api/v1/team/organizations/:id/activity-logs*` は v2 で代替済みのため対象外。組織全体の一覧 `GET /api/v2/organizations/:id/activity-logs` は未実装（`activity list` はメンバー別の `/by-member` を呼ぶ）。
 
 ## 17. ミーティング (Huddle音声通話 / Meeting Bot / Meeting Note・Minutes)
 

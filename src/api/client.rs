@@ -203,6 +203,15 @@ impl ApiClient {
         self.org_id = org_id;
     }
 
+    /// `/organizations/:id/...` の口に送るときは、X-Organization-ID にも path と同じ組織を載せる。
+    /// go-api は path とヘッダーの組織が違うと 400 で断る（課金や在籍はヘッダーの組織で見るため）。
+    /// `--org` や `ADDNESS_ORG_ID` で今の組織と別の組織を指しても、ヘッダーが今の組織のまま残らないようにする。
+    pub(super) fn scoped_to(&self, org_id: &str) -> ApiClient {
+        let mut scoped = self.clone();
+        scoped.set_org_id(Some(org_id.to_string()));
+        scoped
+    }
+
     fn is_json_content_type(content_type: Option<&str>) -> bool {
         content_type.is_some_and(|value| value.to_ascii_lowercase().contains("application/json"))
     }

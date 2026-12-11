@@ -55,3 +55,39 @@ pub(crate) fn server(
         task,
     )
 }
+
+/// 今の組織（test-org）と別の組織を path に入れて送った要求が、期待どおりの順の「メソッド path」で、
+/// X-Organization-ID が path の組織になっていて、今の組織が残っていないことを確かめる。
+/// `expected` は (メソッド, `/api/v2/organizations/{org}/` の後ろの path) の並び（クエリは含めない）。
+pub(crate) fn assert_requests_use_path_organization(
+    requests: &[String],
+    org_id: &str,
+    expected: &[(&str, &str)],
+) {
+    let actual: Vec<String> = requests
+        .iter()
+        .map(|request| {
+            let mut parts = request.lines().next().unwrap().split(' ');
+            let method = parts.next().unwrap();
+            let path = parts.next().unwrap().split('?').next().unwrap();
+            format!("{method} {path}")
+        })
+        .collect();
+    let wanted: Vec<String> = expected
+        .iter()
+        .map(|(method, rest)| format!("{method} /api/v2/organizations/{org_id}/{rest}"))
+        .collect();
+    assert_eq!(actual, wanted);
+    let header = format!("x-organization-id: {org_id}");
+    for request in requests {
+        let request_line = request.lines().next().unwrap();
+        assert!(
+            request.contains(&header),
+            "header must match path: {request_line}"
+        );
+        assert!(
+            !request.contains("x-organization-id: test-org"),
+            "current organization leaked into the header: {request_line}"
+        );
+    }
+}

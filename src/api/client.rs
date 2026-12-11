@@ -350,8 +350,8 @@ impl ApiClient {
                     Some("ゴールの階層が深すぎます。ツリー構造を見直してください。".to_string())
                 } else if body.contains("organization path and header must match") {
                     Some(
-                        "URLの組織とX-Organization-IDの組織が違います。CLIを最新版にしてください。\n\
-                         Run: addness update"
+                        "URLの組織とX-Organization-IDの組織が違います。CLIを最新版にしてください（Run: addness update）。\n\
+                         最新版でも出る場合は、`addness org switch <組織ID>` で組織を切り替えてから実行してください。"
                             .to_string(),
                     )
                 } else {
@@ -941,6 +941,7 @@ mod tests {
 
         assert!(message.contains("URLの組織とX-Organization-IDの組織が違います"));
         assert!(message.contains("Run: addness update"));
+        assert!(message.contains("addness org switch"));
     }
 
     #[test]

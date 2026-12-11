@@ -404,7 +404,7 @@ impl ApiClient {
 
 #[cfg(test)]
 mod tests {
-    use crate::api::client::test_support::server;
+    use crate::api::client::test_support::{assert_requests_use_path_organization, server};
     use crate::api::{
         CalendarEventCompletionRequest, CreatePlannedTodoRequest, CreateTodayTodoRequest,
         RecordTodayTodoActivityRequest, UpdateChatTodayTodoRequest, UpdateGoalPreferenceRequest,
@@ -472,23 +472,31 @@ mod tests {
             .await;
 
         let requests = task.join().unwrap();
-        assert_eq!(requests.len(), 20);
-        let path_prefix = format!(" /api/v2/organizations/{OTHER_ORG}/");
-        let header = format!("x-organization-id: {OTHER_ORG}");
-        for request in &requests {
-            let request_line = request.lines().next().unwrap();
-            assert!(
-                request_line.contains(&path_prefix),
-                "unexpected path: {request_line}"
-            );
-            assert!(
-                request.contains(&header),
-                "header must match path: {request_line}"
-            );
-            assert!(
-                !request.contains("x-organization-id: test-org"),
-                "current organization leaked into the header: {request_line}"
-            );
-        }
+        assert_requests_use_path_organization(
+            &requests,
+            OTHER_ORG,
+            &[
+                ("GET", "todays-goals"),
+                ("GET", "todays-goals/summary"),
+                ("GET", "today-todos"),
+                ("POST", "today-todos"),
+                ("PATCH", "today-todos/todo-1"),
+                ("POST", "today-todos/todo-1/activities"),
+                ("DELETE", "today-todos/todo-1"),
+                ("GET", "planned-todos"),
+                ("GET", "planned-todos/material"),
+                ("POST", "planned-todos"),
+                ("PATCH", "planned-todos/planned-1"),
+                ("DELETE", "planned-todos/planned-1"),
+                ("POST", "planned-todos/planned-1/adopt"),
+                ("GET", "calendar-events"),
+                ("POST", "calendar-events/completion"),
+                ("GET", "goal-calendar"),
+                ("GET", "goal-history"),
+                ("GET", "preferences/goal-collapse"),
+                ("PUT", "preferences/goal-collapse"),
+                ("GET", "execute-goals/summary"),
+            ],
+        );
     }
 }

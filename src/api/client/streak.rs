@@ -73,7 +73,7 @@ impl ApiClient {
 
 #[cfg(test)]
 mod tests {
-    use crate::api::client::test_support::server;
+    use crate::api::client::test_support::{assert_requests_use_path_organization, server};
 
     const OTHER_ORG: &str = "11111111-2222-3333-4444-555555555555";
 
@@ -94,16 +94,18 @@ mod tests {
         let _ = client.revive_streak(org, "member-1").await;
 
         let requests = task.join().unwrap();
-        assert_eq!(requests.len(), 7);
-        let header = format!("x-organization-id: {OTHER_ORG}");
-        for request in &requests {
-            let request_line = request.lines().next().unwrap();
-            assert!(request_line.contains(&format!(" /api/v2/organizations/{OTHER_ORG}/")));
-            assert!(
-                request.contains(&header),
-                "header must match path: {request_line}"
-            );
-            assert!(!request.contains("x-organization-id: test-org"));
-        }
+        assert_requests_use_path_organization(
+            &requests,
+            OTHER_ORG,
+            &[
+                ("GET", "members/member-1/streak"),
+                ("GET", "members/member-1/streak/share"),
+                ("POST", "members/member-1/streak/share"),
+                ("DELETE", "members/member-1/streak/share"),
+                ("POST", "members/member-1/streak/freeze"),
+                ("DELETE", "members/member-1/streak/freeze"),
+                ("POST", "members/member-1/streak/revive"),
+            ],
+        );
     }
 }

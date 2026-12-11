@@ -339,6 +339,12 @@ impl ApiClient {
                     )
                 } else if body.contains("ツリーの深さが制限") {
                     Some("ゴールの階層が深すぎます。ツリー構造を見直してください。".to_string())
+                } else if body.contains("organization path and header must match") {
+                    Some(
+                        "URLの組織とX-Organization-IDの組織が違います。CLIを最新版にしてください。\n\
+                         Run: addness update"
+                            .to_string(),
+                    )
                 } else {
                     None
                 }
@@ -913,6 +919,19 @@ mod tests {
 
         assert!(message.contains("スコープでは呼び出せません"));
         assert!(message.contains("addness api-key create"));
+    }
+
+    #[test]
+    fn api_error_hints_update_for_organization_path_header_mismatch() {
+        let err = ApiClient::api_error(
+            StatusCode::BAD_REQUEST,
+            r#"{"error":"organization path and header must match"}"#,
+            Some("application/json"),
+        );
+        let message = err.to_string();
+
+        assert!(message.contains("URLの組織とX-Organization-IDの組織が違います"));
+        assert!(message.contains("Run: addness update"));
     }
 
     #[test]

@@ -50,7 +50,7 @@ impl ApiClient {
             format!("?{query}")
         };
         let path = format!("/api/v2/organizations/{org_id}/notifications{suffix}");
-        self.get(&path).await
+        self.scoped_to(org_id).get(&path).await
     }
 
     pub async fn count_notifications(
@@ -71,7 +71,7 @@ impl ApiClient {
             format!("?{query}")
         };
         let path = format!("/api/v2/organizations/{org_id}/notifications/count{suffix}");
-        self.get(&path).await
+        self.scoped_to(org_id).get(&path).await
     }
 
     pub async fn count_notifications_by_goal(
@@ -79,7 +79,7 @@ impl ApiClient {
         org_id: &str,
     ) -> Result<CountsByObjectiveResponse> {
         let path = format!("/api/v2/organizations/{org_id}/notifications/counts-by-objective");
-        self.get(&path).await
+        self.scoped_to(org_id).get(&path).await
     }
 
     pub async fn mark_notifications_read(
@@ -91,7 +91,7 @@ impl ApiClient {
         let body = NotificationIdsRequest {
             notification_ids: notification_ids.to_vec(),
         };
-        self.post(&path, &body).await
+        self.scoped_to(org_id).post(&path, &body).await
     }
 
     pub async fn mark_notifications_unread(
@@ -103,7 +103,7 @@ impl ApiClient {
         let body = NotificationIdsRequest {
             notification_ids: notification_ids.to_vec(),
         };
-        self.post(&path, &body).await
+        self.scoped_to(org_id).post(&path, &body).await
     }
 
     pub async fn mark_all_notifications_read(
@@ -111,7 +111,7 @@ impl ApiClient {
         org_id: &str,
     ) -> Result<MarkNotificationsResponse> {
         let path = format!("/api/v2/organizations/{org_id}/notifications/mark-all-read");
-        self.post_empty(&path).await
+        self.scoped_to(org_id).post_empty(&path).await
     }
 
     pub async fn list_notification_settings(&self) -> Result<Vec<NotificationSetting>> {

@@ -203,6 +203,15 @@ impl ApiClient {
         self.org_id = org_id;
     }
 
+    /// `/organizations/:id/...` の口に送るときは、X-Organization-ID にも path と同じ組織を載せる。
+    /// go-api は path とヘッダーの組織が違うと 400 で断る（課金や在籍はヘッダーの組織で見るため）。
+    /// `--org` や `ADDNESS_ORG_ID` で今の組織と別の組織を指しても、ヘッダーが今の組織のまま残らないようにする。
+    pub(super) fn scoped_to(&self, org_id: &str) -> ApiClient {
+        let mut scoped = self.clone();
+        scoped.set_org_id(Some(org_id.to_string()));
+        scoped
+    }
+
     fn is_json_content_type(content_type: Option<&str>) -> bool {
         content_type.is_some_and(|value| value.to_ascii_lowercase().contains("application/json"))
     }
@@ -339,6 +348,12 @@ impl ApiClient {
                     )
                 } else if body.contains("ツリーの深さが制限") {
                     Some("ゴールの階層が深すぎます。ツリー構造を見直してください。".to_string())
+                } else if body.contains("organization path and header must match") {
+                    Some(
+                        "URLの組織とX-Organization-IDの組織が違います。CLIを最新版にしてください（Run: addness update）。\n\
+                         最新版でも出る場合は、`addness org switch <組織ID>` で組織を切り替えてから実行してください。"
+                            .to_string(),
+                    )
                 } else {
                     None
                 }
@@ -913,6 +928,20 @@ mod tests {
 
         assert!(message.contains("スコープでは呼び出せません"));
         assert!(message.contains("addness api-key create"));
+    }
+
+    #[test]
+    fn api_error_hints_update_for_organization_path_header_mismatch() {
+        let err = ApiClient::api_error(
+            StatusCode::BAD_REQUEST,
+            r#"{"error":"organization path and header must match"}"#,
+            Some("application/json"),
+        );
+        let message = err.to_string();
+
+        assert!(message.contains("URLの組織とX-Organization-IDの組織が違います"));
+        assert!(message.contains("Run: addness update"));
+        assert!(message.contains("addness org switch"));
     }
 
     #[test]

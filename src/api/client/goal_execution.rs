@@ -50,7 +50,7 @@ impl ApiClient {
             path.push_str(&query_params.join("&"));
         }
 
-        self.get(&path).await
+        self.scoped_to(org_id).get(&path).await
     }
 
     /// GET /api/v2/organizations/:id/todays-goals/summary
@@ -64,7 +64,8 @@ impl ApiClient {
             "/api/v2/organizations/{org_id}/todays-goals/summary{}",
             query_suffix(&[("date", Some(date)), ("member_id", member_id)])
         );
-        let resp: ApiResponse<TodaysGoalsSummaryResponse> = self.get(&path).await?;
+        let resp: ApiResponse<TodaysGoalsSummaryResponse> =
+            self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 
@@ -81,7 +82,7 @@ impl ApiClient {
             "/api/v2/organizations/{org_id}/today-todos{}",
             query_suffix(&[("date", date), ("member_id", member_id)])
         );
-        let resp: ApiResponse<Vec<TodayTodoView>> = self.get(&path).await?;
+        let resp: ApiResponse<Vec<TodayTodoView>> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 
@@ -92,7 +93,7 @@ impl ApiClient {
         req: &CreateTodayTodoRequest,
     ) -> Result<TodayTodoView> {
         let path = format!("/api/v2/organizations/{org_id}/today-todos");
-        let resp: ApiResponse<TodayTodoView> = self.post(&path, req).await?;
+        let resp: ApiResponse<TodayTodoView> = self.scoped_to(org_id).post(&path, req).await?;
         Ok(resp.data)
     }
 
@@ -104,7 +105,7 @@ impl ApiClient {
         req: &UpdateChatTodayTodoRequest,
     ) -> Result<TodayTodoView> {
         let path = format!("/api/v2/organizations/{org_id}/today-todos/{todo_id}");
-        let resp: ApiResponse<TodayTodoView> = self.patch(&path, req).await?;
+        let resp: ApiResponse<TodayTodoView> = self.scoped_to(org_id).patch(&path, req).await?;
         Ok(resp.data)
     }
 
@@ -116,7 +117,8 @@ impl ApiClient {
         req: &RecordTodayTodoActivityRequest,
     ) -> Result<TodayTodoActivityView> {
         let path = format!("/api/v2/organizations/{org_id}/today-todos/{todo_id}/activities");
-        let resp: ApiResponse<TodayTodoActivityView> = self.post(&path, req).await?;
+        let resp: ApiResponse<TodayTodoActivityView> =
+            self.scoped_to(org_id).post(&path, req).await?;
         Ok(resp.data)
     }
 
@@ -134,7 +136,7 @@ impl ApiClient {
             "/api/v2/organizations/{org_id}/today-todos/{todo_id}{}",
             query_suffix(&[("date", date)])
         );
-        self.delete_no_body(&path).await
+        self.scoped_to(org_id).delete_no_body(&path).await
     }
 
     // -- 材料プール (planned_todos) -------------------------------------------
@@ -142,7 +144,7 @@ impl ApiClient {
     /// GET /api/v2/organizations/:id/planned-todos
     pub async fn list_planned_todos(&self, org_id: &str) -> Result<Vec<PlannedTodoView>> {
         let path = format!("/api/v2/organizations/{org_id}/planned-todos");
-        let resp: ApiResponse<Vec<PlannedTodoView>> = self.get(&path).await?;
+        let resp: ApiResponse<Vec<PlannedTodoView>> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 
@@ -156,7 +158,7 @@ impl ApiClient {
             "/api/v2/organizations/{org_id}/planned-todos/material{}",
             query_suffix(&[("date", date)])
         );
-        let resp: ApiResponse<PlannedTodoMaterial> = self.get(&path).await?;
+        let resp: ApiResponse<PlannedTodoMaterial> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 
@@ -167,7 +169,7 @@ impl ApiClient {
         req: &CreatePlannedTodoRequest,
     ) -> Result<PlannedTodoView> {
         let path = format!("/api/v2/organizations/{org_id}/planned-todos");
-        let resp: ApiResponse<PlannedTodoView> = self.post(&path, req).await?;
+        let resp: ApiResponse<PlannedTodoView> = self.scoped_to(org_id).post(&path, req).await?;
         Ok(resp.data)
     }
 
@@ -179,7 +181,7 @@ impl ApiClient {
         req: &UpdatePlannedTodoRequest,
     ) -> Result<PlannedTodoView> {
         let path = format!("/api/v2/organizations/{org_id}/planned-todos/{planned_id}");
-        let resp: ApiResponse<PlannedTodoView> = self.patch(&path, req).await?;
+        let resp: ApiResponse<PlannedTodoView> = self.scoped_to(org_id).patch(&path, req).await?;
         Ok(resp.data)
     }
 
@@ -190,7 +192,8 @@ impl ApiClient {
         planned_id: &str,
     ) -> Result<DeletePlannedTodoResponse> {
         let path = format!("/api/v2/organizations/{org_id}/planned-todos/{planned_id}");
-        let resp: ApiResponse<DeletePlannedTodoResponse> = self.delete_json(&path).await?;
+        let resp: ApiResponse<DeletePlannedTodoResponse> =
+            self.scoped_to(org_id).delete_json(&path).await?;
         Ok(resp.data)
     }
 
@@ -201,7 +204,7 @@ impl ApiClient {
         planned_id: &str,
     ) -> Result<TodayTodoView> {
         let path = format!("/api/v2/organizations/{org_id}/planned-todos/{planned_id}/adopt");
-        let resp: ApiResponse<TodayTodoView> = self.post_empty(&path).await?;
+        let resp: ApiResponse<TodayTodoView> = self.scoped_to(org_id).post_empty(&path).await?;
         Ok(resp.data)
     }
 
@@ -217,7 +220,7 @@ impl ApiClient {
             "/api/v2/organizations/{org_id}/calendar-events{}",
             query_suffix(&[("date", date)])
         );
-        let resp: ApiResponse<Vec<CalendarEvent>> = self.get(&path).await?;
+        let resp: ApiResponse<Vec<CalendarEvent>> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 
@@ -228,7 +231,8 @@ impl ApiClient {
         req: &CalendarEventCompletionRequest,
     ) -> Result<CalendarEventCompletionResponse> {
         let path = format!("/api/v2/organizations/{org_id}/calendar-events/completion");
-        let resp: ApiResponse<CalendarEventCompletionResponse> = self.post(&path, req).await?;
+        let resp: ApiResponse<CalendarEventCompletionResponse> =
+            self.scoped_to(org_id).post(&path, req).await?;
         Ok(resp.data)
     }
 
@@ -254,7 +258,7 @@ impl ApiClient {
             query_suffix(&pairs)
         );
         // Doubly-wrapped: `ApiResponse<{"data": GoalCalendarResponse}>`.
-        let resp: ApiResponse<GoalCalendarEnvelope> = self.get(&path).await?;
+        let resp: ApiResponse<GoalCalendarEnvelope> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data.data)
     }
 
@@ -269,7 +273,7 @@ impl ApiClient {
             "/api/v2/organizations/{org_id}/goal-history{}",
             query_suffix(&[("date", Some(date)), ("member_id", member_id)])
         );
-        let resp: ApiResponse<GoalHistoryResponse> = self.get(&path).await?;
+        let resp: ApiResponse<GoalHistoryResponse> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 
@@ -278,7 +282,7 @@ impl ApiClient {
     /// GET /api/v2/organizations/:id/preferences/goal-collapse
     pub async fn get_goal_preference(&self, org_id: &str) -> Result<GoalPreferenceResponse> {
         let path = format!("/api/v2/organizations/{org_id}/preferences/goal-collapse");
-        let resp: ApiResponse<GoalPreferenceResponse> = self.get(&path).await?;
+        let resp: ApiResponse<GoalPreferenceResponse> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 
@@ -289,7 +293,7 @@ impl ApiClient {
         req: &UpdateGoalPreferenceRequest,
     ) -> Result<()> {
         let path = format!("/api/v2/organizations/{org_id}/preferences/goal-collapse");
-        self.put_no_content(&path, req).await
+        self.scoped_to(org_id).put_no_content(&path, req).await
     }
 
     // -- 実行タブサマリー / 実行記録 --------------------------------------------
@@ -327,7 +331,7 @@ impl ApiClient {
                 ("sort_dir", sort_dir),
             ])
         );
-        let resp: ApiResponse<ExecutionSummaryResponse> = self.get(&path).await?;
+        let resp: ApiResponse<ExecutionSummaryResponse> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 
@@ -395,5 +399,104 @@ impl ApiClient {
         );
         let resp: ApiResponse<serde_json::Value> = self.get(&path).await?;
         Ok(resp.data)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::api::client::test_support::{assert_requests_use_path_organization, server};
+    use crate::api::{
+        CalendarEventCompletionRequest, CreatePlannedTodoRequest, CreateTodayTodoRequest,
+        RecordTodayTodoActivityRequest, UpdateChatTodayTodoRequest, UpdateGoalPreferenceRequest,
+        UpdatePlannedTodoRequest,
+    };
+
+    const OTHER_ORG: &str = "11111111-2222-3333-4444-555555555555";
+
+    // 今の組織（test-org）と別の組織を path に入れても、ヘッダーは path と同じ組織になる。
+    // 応答の形は見ない（送った要求の path とヘッダーだけを確かめる）。
+    #[tokio::test]
+    async fn organization_routes_send_the_path_organization_in_the_header() {
+        let replies = (0..20)
+            .map(|_| ("200 OK\r\nContent-Type: application/json", "{}".to_string()))
+            .collect();
+        let (client, task) = server(replies);
+        let org = OTHER_ORG;
+        let _ = client.get_todays_goals(org, None, None).await;
+        let _ = client
+            .get_todays_goals_summary(org, "2026-12-12", None)
+            .await;
+        let _ = client.get_today_todos(org, None, None).await;
+        let _ = client
+            .add_today_todo(org, &CreateTodayTodoRequest::default())
+            .await;
+        let _ = client
+            .update_chat_today_todo(org, "todo-1", &UpdateChatTodayTodoRequest::default())
+            .await;
+        let activity = RecordTodayTodoActivityRequest {
+            action: "ENGAGE".to_string(),
+            idempotency_key: "key-1".to_string(),
+            current_status: None,
+        };
+        let _ = client
+            .record_today_todo_activity(org, "todo-1", &activity)
+            .await;
+        let _ = client.delete_today_todo(org, "todo-1", None).await;
+        let _ = client.list_planned_todos(org).await;
+        let _ = client.get_planned_todo_material(org, None).await;
+        let _ = client
+            .create_planned_todo(org, &CreatePlannedTodoRequest::default())
+            .await;
+        let _ = client
+            .update_planned_todo(org, "planned-1", &UpdatePlannedTodoRequest::default())
+            .await;
+        let _ = client.delete_planned_todo(org, "planned-1").await;
+        let _ = client.adopt_planned_todo(org, "planned-1").await;
+        let _ = client.get_calendar_events(org, None).await;
+        let _ = client
+            .complete_calendar_event(org, &CalendarEventCompletionRequest::default())
+            .await;
+        let _ = client
+            .get_goal_calendar(org, "2026-12-01", "2026-12-12", None, false)
+            .await;
+        let _ = client.get_goal_history(org, "2026-12-12", None).await;
+        let _ = client.get_goal_preference(org).await;
+        let preference = UpdateGoalPreferenceRequest {
+            collapsed_goal_ids: vec![],
+        };
+        let _ = client.update_goal_preference(org, &preference).await;
+        let _ = client
+            .get_execution_member_summary(
+                org, None, None, None, None, None, None, None, None, None, None,
+            )
+            .await;
+
+        let requests = task.join().unwrap();
+        assert_requests_use_path_organization(
+            &requests,
+            OTHER_ORG,
+            &[
+                ("GET", "todays-goals"),
+                ("GET", "todays-goals/summary"),
+                ("GET", "today-todos"),
+                ("POST", "today-todos"),
+                ("PATCH", "today-todos/todo-1"),
+                ("POST", "today-todos/todo-1/activities"),
+                ("DELETE", "today-todos/todo-1"),
+                ("GET", "planned-todos"),
+                ("GET", "planned-todos/material"),
+                ("POST", "planned-todos"),
+                ("PATCH", "planned-todos/planned-1"),
+                ("DELETE", "planned-todos/planned-1"),
+                ("POST", "planned-todos/planned-1/adopt"),
+                ("GET", "calendar-events"),
+                ("POST", "calendar-events/completion"),
+                ("GET", "goal-calendar"),
+                ("GET", "goal-history"),
+                ("GET", "preferences/goal-collapse"),
+                ("PUT", "preferences/goal-collapse"),
+                ("GET", "execute-goals/summary"),
+            ],
+        );
     }
 }

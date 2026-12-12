@@ -46,7 +46,7 @@ impl ApiClient {
             expires_at,
             is_external,
         };
-        self.scoped_to(org_id).post(&path, &body).await
+        self.keyed_to(org_id)?.post(&path, &body).await
     }
 
     pub async fn deactivate_invite_link(&self, org_id: &str, link_id: &str) -> Result<()> {
@@ -60,7 +60,7 @@ impl ApiClient {
     /// surfaced as raw JSON like the other read-only `Value` endpoints.
     pub async fn list_invite_links(&self, org_id: &str) -> Result<Value> {
         let path = format!("/api/v2/organizations/{org_id}/invite-links");
-        let resp: ApiResponse<Value> = self.scoped_to(org_id).get(&path).await?;
+        let resp: ApiResponse<Value> = self.keyed_to(org_id)?.get(&path).await?;
         Ok(resp.data)
     }
 
@@ -79,14 +79,14 @@ impl ApiClient {
             None => String::new(),
         };
         let path = format!("/api/v2/organizations/{org_id}/invited-members{suffix}");
-        let resp: ApiResponse<Value> = self.scoped_to(org_id).get(&path).await?;
+        let resp: ApiResponse<Value> = self.keyed_to(org_id)?.get(&path).await?;
         Ok(resp.data)
     }
 
     /// GET /api/v2/organizations/:id/invitation-overview
     pub async fn get_invitation_overview(&self, org_id: &str) -> Result<Value> {
         let path = format!("/api/v2/organizations/{org_id}/invitation-overview");
-        let resp: ApiResponse<Value> = self.scoped_to(org_id).get(&path).await?;
+        let resp: ApiResponse<Value> = self.keyed_to(org_id)?.get(&path).await?;
         Ok(resp.data)
     }
 }

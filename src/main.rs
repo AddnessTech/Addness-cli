@@ -841,7 +841,9 @@ fn build_client_for_organization(organization: Option<&str>) -> Result<ApiClient
                     )
                 })?,
             };
-            Ok(ApiClient::new(token, c.api_url())?.with_org_id(org_id.map(|id| id.to_string())))
+            Ok(ApiClient::new(token, c.api_url())?
+                .with_org_id(org_id.map(|id| id.to_string()))
+                .with_org_keys(c.organization_tokens()))
         }
         None => bail!(
             "Not configured. Run: addness login (or 'addness configure' if you already have an API key)."
@@ -869,7 +871,9 @@ fn build_client_for_org_commands() -> Result<ApiClient> {
                     "Not configured. Run: addness login (or 'addness configure' if you already have an API key)."
                 )
             })?;
-            Ok(ApiClient::new(token, c.api_url())?.with_org_id(org_id.map(|id| id.to_string())))
+            Ok(ApiClient::new(token, c.api_url())?
+                .with_org_id(org_id.map(|id| id.to_string()))
+                .with_org_keys(c.organization_tokens()))
         }
         None => bail!(
             "Not configured. Run: addness login (or 'addness configure' if you already have an API key)."

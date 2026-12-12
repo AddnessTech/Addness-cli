@@ -124,6 +124,15 @@ impl Credentials {
         &self.organizations
     }
 
+    /// 組織 ID → API キーの対応（移行用の `_default` は組織ではないので含めない）。
+    pub fn organization_tokens(&self) -> HashMap<String, String> {
+        self.organizations
+            .iter()
+            .filter(|(org_id, _)| org_id.as_str() != DEFAULT_ORGANIZATION_KEY)
+            .map(|(org_id, org)| (org_id.clone(), org.api_key.clone()))
+            .collect()
+    }
+
     /// Number of stored org tokens.
     pub fn organization_count(&self) -> usize {
         self.organizations.len()

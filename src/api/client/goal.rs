@@ -77,7 +77,10 @@ impl ApiClient {
     }
 
     pub async fn create_goal(&self, req: &CreateGoalRequest) -> Result<ApiResponse<Goal>> {
-        self.post("/api/v2/objectives", req).await
+        // go-api は本文の organizationId がヘッダーの組織と違うと 403 で断る。
+        self.scoped_to(&req.organization_id)
+            .post("/api/v2/objectives", req)
+            .await
     }
 
     pub async fn update_goal(

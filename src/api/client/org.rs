@@ -116,7 +116,7 @@ impl ApiClient {
     /// GET /api/v2/organizations/:id/current-member
     pub async fn get_organization_current_member(&self, org_id: &str) -> Result<Value> {
         let path = format!("/api/v2/organizations/{org_id}/current-member");
-        let resp: ApiResponse<Value> = self.get(&path).await?;
+        let resp: ApiResponse<Value> = self.keyed_to(org_id)?.get(&path).await?;
         Ok(resp.data)
     }
 
@@ -132,7 +132,7 @@ impl ApiClient {
         let body = PushTokenRegisterRequest {
             token: token.to_string(),
         };
-        let resp: ApiResponse<Value> = self.post(&path, &body).await?;
+        let resp: ApiResponse<Value> = self.keyed_to(org_id)?.post(&path, &body).await?;
         Ok(resp.data)
     }
 

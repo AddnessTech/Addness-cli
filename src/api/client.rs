@@ -22,6 +22,8 @@ mod meeting;
 mod member;
 mod notification;
 mod org;
+#[cfg(test)]
+mod org_routing_tests;
 mod personal;
 mod quick_memo;
 mod rate_limit;
@@ -54,7 +56,9 @@ use reqwest::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, Header
 use reqwest::{Method, RequestBuilder, Response, StatusCode, Url};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 const API_RESOLVE_ENV: &str = "ADDNESS_API_RESOLVE";
@@ -82,7 +86,21 @@ pub struct ApiClient {
     client: Client,
     base_url: String,
     org_id: Option<String>,
+    /// 保存済みの組織ごとの API キー（組織 ID → キー）。API キーの組織に固定された口で、
+    /// `--org` の組織のキーを選ぶために使う。環境変数のキーだけで動く時は空。
+    org_keys: Arc<HashMap<String, String>>,
     rate_limit: rate_limit::RateLimitGuard,
+}
+
+/// `/api/v2/organizations/:id/...`・`/api/v1/team/organizations/:id/...` の path から組織 ID を取り出す。
+/// UUID の形でなければ（`/organizations/me` など）組織の口とは見なさない。
+fn organization_in_path(path: &str) -> Option<&str> {
+    let rest = ["/api/v2/organizations/", "/api/v1/team/organizations/"]
+        .iter()
+        .find_map(|prefix| path.strip_prefix(prefix))?;
+    let end = rest.find(['/', '?']).unwrap_or(rest.len());
+    let candidate = &rest[..end];
+    uuid::Uuid::parse_str(candidate).ok().map(|_| candidate)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,6 +208,7 @@ impl ApiClient {
             client,
             base_url: base_url.trim_end_matches('/').to_string(),
             org_id: None,
+            org_keys: Arc::new(HashMap::new()),
             rate_limit: rate_limit::RateLimitGuard::new(token, base_url)?,
         })
     }
@@ -203,13 +222,32 @@ impl ApiClient {
         self.org_id = org_id;
     }
 
-    /// `/organizations/:id/...` の口に送るときは、X-Organization-ID にも path と同じ組織を載せる。
-    /// go-api は path とヘッダーの組織が違うと 400 で断る（課金や在籍はヘッダーの組織で見るため）。
-    /// `--org` や `ADDNESS_ORG_ID` で今の組織と別の組織を指しても、ヘッダーが今の組織のまま残らないようにする。
+    /// 保存済みの組織ごとの API キーを渡す。[`ApiClient::keyed_to`] が使う。
+    pub fn with_org_keys(mut self, org_keys: HashMap<String, String>) -> Self {
+        self.org_keys = Arc::new(org_keys);
+        self
+    }
+
+    /// 組織を path ではなく query や本文で渡す口に送るときは、X-Organization-ID にもその組織を載せる。
+    /// go-api は query・本文の組織がヘッダーの組織（所属・課金を確かめた組織）と違うと断る。
+    /// `/organizations/:id/...` の口は、送る時に path の組織をヘッダーへ載せる（[`ApiClient::request`]）。
     pub(super) fn scoped_to(&self, org_id: &str) -> ApiClient {
         let mut scoped = self.clone();
         scoped.set_org_id(Some(org_id.to_string()));
         scoped
+    }
+
+    /// go-api が API キーの組織にも固定する口（招待リンク・招待中のメンバー・招待の概要・自分のメンバー情報・
+    /// プッシュ通知のトークン）に送るときは、`org_id` の組織のキーが保存されていればそのキーで送る。
+    /// 保存されていなければ今のキーのまま送り、断られた 403（AUTH_API_KEY_ORG_MISMATCH）の案内で通し方を示す。
+    pub(super) fn keyed_to(&self, org_id: &str) -> Result<ApiClient> {
+        let Some(token) = self.org_keys.get(org_id) else {
+            return Ok(self.scoped_to(org_id));
+        };
+        let mut keyed = ApiClient::new(token, &self.base_url)?;
+        keyed.org_keys = Arc::clone(&self.org_keys);
+        keyed.set_org_id(Some(org_id.to_string()));
+        Ok(keyed)
     }
 
     fn is_json_content_type(content_type: Option<&str>) -> bool {
@@ -281,6 +319,25 @@ impl ApiClient {
                         "指定された組織に所属していません。\n\
                          Run `addness org list` で所属組織を確認し、\n\
                          `addness org switch <id>` で切り替えてください。"
+                            .to_string(),
+                    )
+                } else if body.contains("AUTH_API_KEY_ORG_MISMATCH") {
+                    Some(
+                        "この操作は、API Keyを作った組織でしか使えません（--org で別の組織を指すと出ます）。\n\
+                         その組織のキーを保存すると、--org の時もそのキーで送ります:\n\
+                         Run: addness org switch <組織ID> のあと addness login"
+                            .to_string(),
+                    )
+                } else if body.contains("AUTH_ORGANIZATION_MISMATCH") {
+                    Some(
+                        "URLの組織とX-Organization-IDの組織が違います。CLIを最新版にしてください（Run: addness update）。\n\
+                         最新版でも出る場合は、`addness org switch <組織ID>` で組織を切り替えてから実行してください。"
+                            .to_string(),
+                    )
+                } else if body.contains("Service not available") {
+                    Some(
+                        "送り先の組織の契約が有効でないため使えません（ゴールの権限の問題ではありません）。\n\
+                         組織の契約を確かめるか、`addness org switch <組織ID>` で契約中の組織に切り替えてください。"
                             .to_string(),
                     )
                 } else if body.contains("objective.update") {
@@ -392,7 +449,10 @@ impl ApiClient {
         let url = format!("{}{}", self.base_url, path);
         let mut req = self.client.request(method, &url);
 
-        if include_org_header && let Some(org_id) = &self.org_id {
+        // `/organizations/:id/...` の口は、go-api が path とヘッダーの組織の一致を求める（違えば 400・403）。
+        // `--org` や `ADDNESS_ORG_ID` で今の組織と別の組織を指しても、ヘッダーは path の組織にそろえる。
+        let header_org = organization_in_path(path).or(self.org_id.as_deref());
+        if include_org_header && let Some(org_id) = header_org {
             req = req.header(
                 HeaderName::from_static("x-organization-id"),
                 HeaderValue::from_str(org_id).context("Invalid organization ID")?,
@@ -942,6 +1002,46 @@ mod tests {
         assert!(message.contains("URLの組織とX-Organization-IDの組織が違います"));
         assert!(message.contains("Run: addness update"));
         assert!(message.contains("addness org switch"));
+    }
+
+    #[test]
+    fn api_error_explains_api_key_bound_to_another_organization() {
+        let err = ApiClient::api_error(
+            StatusCode::FORBIDDEN,
+            r#"{"code":"AUTH_API_KEY_ORG_MISMATCH","details":"API key is bound to another organization","error":"API key is bound to another organization"}"#,
+            Some("application/json"),
+        );
+        let message = err.to_string();
+
+        assert!(message.contains("API Keyを作った組織でしか使えません"));
+        assert!(message.contains("addness org switch <組織ID> のあと addness login"));
+        assert!(!message.contains("OWNER"));
+    }
+
+    #[test]
+    fn api_error_hints_update_for_verified_organization_mismatch() {
+        let err = ApiClient::api_error(
+            StatusCode::FORBIDDEN,
+            r#"{"code":"AUTH_ORGANIZATION_MISMATCH","details":"organization path does not match the verified organization","error":"organization path does not match the verified organization"}"#,
+            Some("application/json"),
+        );
+        let message = err.to_string();
+
+        assert!(message.contains("URLの組織とX-Organization-IDの組織が違います"));
+        assert!(!message.contains("OWNER"));
+    }
+
+    #[test]
+    fn api_error_explains_inactive_subscription_without_role_hint() {
+        let err = ApiClient::api_error(
+            StatusCode::FORBIDDEN,
+            r#"{"error":"Service not available"}"#,
+            Some("application/json"),
+        );
+        let message = err.to_string();
+
+        assert!(message.contains("契約が有効でない"));
+        assert!(!message.contains("OWNER"));
     }
 
     #[test]

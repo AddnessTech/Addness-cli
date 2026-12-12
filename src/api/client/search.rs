@@ -30,7 +30,9 @@ impl ApiClient {
     /// GET /api/v2/search (unified search across objectives/comments/members).
     pub async fn unified_search(&self, params: SearchQueryParams<'_>) -> Result<SearchResponse> {
         let path = format!("/api/v2/search?{}", search_query_suffix(&params));
-        let resp: ApiResponse<SearchResponse> = self.get(&path).await?;
+        // go-api は query の organizationId がヘッダーの組織と違うと 400 で断る。
+        let resp: ApiResponse<SearchResponse> =
+            self.scoped_to(params.organization_id).get(&path).await?;
         Ok(resp.data)
     }
 }

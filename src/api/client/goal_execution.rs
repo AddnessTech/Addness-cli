@@ -370,7 +370,7 @@ impl ApiClient {
                 ("offset", offset_str.as_deref()),
             ])
         );
-        let resp: ApiResponse<ExecutionHistoryResponse> = self.get(&path).await?;
+        let resp: ApiResponse<ExecutionHistoryResponse> = self.scoped_to(org_id).get(&path).await?;
         Ok(resp.data)
     }
 

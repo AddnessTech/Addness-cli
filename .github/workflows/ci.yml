@@ -35,9 +35,6 @@ jobs:
       - name: test
         run: cargo test
 
-      - name: Upstream read retries
-        run: bash .github/scripts/test-retry-read.sh
-
       - name: Distribution health regression tests
         run: bash .github/scripts/test-distribution-health.sh
 

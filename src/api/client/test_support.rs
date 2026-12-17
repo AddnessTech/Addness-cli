@@ -8,6 +8,17 @@ use super::ApiClient;
 pub(crate) fn server(
     replies: Vec<(&'static str, String)>,
 ) -> (ApiClient, thread::JoinHandle<Vec<String>>) {
+    server_bytes(
+        replies
+            .into_iter()
+            .map(|(headers, body)| (headers, body.into_bytes()))
+            .collect(),
+    )
+}
+
+pub(crate) fn server_bytes(
+    replies: Vec<(&'static str, Vec<u8>)>,
+) -> (ApiClient, thread::JoinHandle<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let task = thread::spawn(move || {
@@ -41,10 +52,11 @@ pub(crate) fn server(
             requests.push(String::from_utf8(bytes).unwrap());
             write!(
                 stream,
-                "HTTP/1.1 {headers}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {headers}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             )
             .unwrap();
+            stream.write_all(&body).unwrap();
         }
         requests
     });

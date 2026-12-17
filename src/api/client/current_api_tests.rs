@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::test_support::server;
+use super::test_support::{server, server_bytes};
 use super::{ListAllCommentsParams, SearchQueryParams};
 
 fn reply(value: Value) -> (&'static str, String) {
@@ -264,4 +264,65 @@ async fn current_search_uses_authorized_v2_route() {
     let requests = task.join().unwrap();
     assert!(requests[0].starts_with("GET /api/v2/search?q=hello&organizationId=test-org "));
     assert!(requests[0].contains("x-organization-id: test-org"));
+}
+
+#[tokio::test]
+async fn api_client_advertises_and_decompresses_gzip_and_brotli() {
+    // comment() JSON の gzip / brotli 圧縮済みバイト列。
+    const GZIP_COMMENT_JSON: &[u8] = &[
+        31, 139, 8, 0, 0, 0, 0, 0, 2, 255, 125, 142, 177, 14, 195, 32, 12, 68, 255, 133, 185, 145,
+        32, 67, 7, 54, 198, 236, 76, 221, 32, 88, 41, 85, 128, 136, 152, 74, 81, 148, 127, 175,
+        113, 167, 46, 149, 60, 156, 239, 217, 103, 159, 34, 6, 161, 197, 92, 82, 130, 140, 131, 18,
+        55, 210, 25, 73, 147, 235, 75, 56, 216, 96, 232, 252, 10, 246, 216, 128, 64, 241, 47, 152,
+        49, 190, 225, 151, 78, 61, 106, 41, 110, 229, 28, 215, 240, 89, 170, 208, 231, 247, 68,
+        130, 228, 161, 50, 201, 46, 245, 20, 11, 59, 66, 165, 62, 238, 102, 50, 11, 223, 196, 218,
+        224, 162, 208, 10, 14, 33, 152, 254, 197, 40, 199, 251, 160, 228, 160, 148, 149, 82, 115,
+        61, 104, 169, 109, 225, 255, 200, 245, 1, 127, 19, 96, 42, 220, 0, 0, 0,
+    ];
+    const BROTLI_COMMENT_JSON: &[u8] = &[
+        31, 219, 0, 128, 28, 7, 185, 217, 228, 58, 194, 162, 243, 91, 129, 116, 110, 169, 63, 195,
+        6, 213, 70, 164, 147, 204, 48, 71, 85, 155, 179, 88, 116, 66, 196, 102, 135, 16, 136, 117,
+        81, 222, 106, 109, 89, 212, 22, 62, 200, 239, 1, 236, 245, 100, 133, 80, 180, 59, 199, 156,
+        175, 19, 199, 88, 86, 16, 144, 72, 48, 0, 65, 198, 39, 248, 99, 94, 124, 60, 95, 3, 117,
+        68, 136, 97, 11, 217, 44, 140, 37, 127, 96, 212, 185, 181, 161, 143, 185, 173, 158, 172,
+        189, 62, 149, 99, 247, 39, 7, 171, 4, 105, 136, 140, 158, 160, 41, 94, 83, 244, 3,
+    ];
+
+    let (client, task) = server_bytes(vec![
+        (
+            "200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip",
+            GZIP_COMMENT_JSON.to_vec(),
+        ),
+        (
+            "200 OK\r\nContent-Type: application/json\r\nContent-Encoding: br",
+            BROTLI_COMMENT_JSON.to_vec(),
+        ),
+    ]);
+
+    let gzip_comment = client.get_comment("comment-1").await.unwrap();
+    assert_eq!(gzip_comment.comment.id(), "comment-1");
+    assert_eq!(gzip_comment.comment.content, "body");
+
+    let brotli_comment = client.get_comment("comment-1").await.unwrap();
+    assert_eq!(brotli_comment.comment.id(), "comment-1");
+    assert_eq!(brotli_comment.comment.content, "body");
+
+    let requests = task.join().unwrap();
+    for request in &requests {
+        let encodings: Vec<String> = request
+            .lines()
+            .find_map(|line| {
+                line.to_ascii_lowercase()
+                    .strip_prefix("accept-encoding:")
+                    .map(|value| {
+                        value
+                            .split(',')
+                            .map(|token| token.split(';').next().unwrap_or("").trim().to_string())
+                            .collect()
+                    })
+            })
+            .expect("Accept-Encoding header must be sent");
+        assert!(encodings.iter().any(|encoding| encoding == "gzip"));
+        assert!(encodings.iter().any(|encoding| encoding == "br"));
+    }
 }

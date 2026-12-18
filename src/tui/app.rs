@@ -1661,6 +1661,7 @@ impl App {
         };
 
         // DoD・ステータスを取得して左ペインの初期表示に使う。失敗しても空で続行する。
+        let mut goal_not_found = false;
         let (dod, status_label, initial_body) = match self.api_call(self.client.get_goal(&goal_id))
         {
             Ok(resp) => {
@@ -1670,7 +1671,10 @@ impl App {
                         .to_emoji_string();
                 (goal.description.unwrap_or_default(), status, goal.body)
             }
-            Err(_) => (String::new(), String::new(), None),
+            Err(e) => {
+                goal_not_found = crate::api::is_not_found_error(&e);
+                (String::new(), String::new(), None)
+            }
         };
         let initial_children = self
             .api_call(self.client.get_goal_children(&goal_id, 50, 0))
@@ -1749,7 +1753,14 @@ impl App {
                     "{} body/DoD/子ゴール/通知をここに表示",
                     Local::now().format("%H:%M")
                 ));
+                if goal_not_found {
+                    pane.push_activity(format!(
+                        "{} 対象ゴールを取得できない（404）ため、Addnessとの自動同期を止めました",
+                        Local::now().format("%H:%M")
+                    ));
+                }
                 self.codex = Some(pane);
+                self.codex_refresh_stopped = goal_not_found;
                 self.active_pane = ActivePane::Codex;
                 self.codex_terminal_area = None;
                 self.codex_status_area = None;
@@ -1835,7 +1846,7 @@ impl App {
     }
 
     fn maybe_start_codex_prompt_body_record(&mut self) -> bool {
-        if self.codex_body_record_job.is_some() {
+        if self.codex_body_record_job.is_some() || self.codex_refresh_stopped {
             return false;
         }
         let Some((goal_id, cwd, prompt)) = self.codex.as_mut().and_then(|pane| {
@@ -2048,7 +2059,7 @@ impl App {
     }
 
     fn maybe_start_codex_turn_body_record(&mut self) -> bool {
-        if self.codex_body_record_job.is_some() {
+        if self.codex_body_record_job.is_some() || self.codex_refresh_stopped {
             return false;
         }
         let Some((goal_id, cwd, prompt, summary, turn)) = self.codex.as_mut().and_then(|pane| {
@@ -2467,7 +2478,7 @@ impl App {
                 if let Some(pane) = self.codex.as_mut() {
                     let now = Local::now().format("%H:%M");
                     pane.push_activity(format!(
-                        "{now} 対象ゴールが見つからないため、Addnessからの自動更新を止めました"
+                        "{now} 対象ゴールを取得できない（404）ため、Addnessとの自動同期を止めました"
                     ));
                 }
                 return true;

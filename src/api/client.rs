@@ -182,6 +182,13 @@ fn send_failure_context(url: &str, attempts: usize) -> String {
          {API_RESOLVE_ENV}=<host>=<ip> to temporarily bypass local name resolution."
     )
 }
+
+/// `ApiClient::api_error` が 404 から作ったエラーか。
+pub fn is_not_found_error(err: &anyhow::Error) -> bool {
+    err.chain()
+        .any(|cause| cause.to_string().starts_with("API error (404"))
+}
+
 impl ApiClient {
     pub fn new(token: &str, base_url: &str) -> Result<Self> {
         let mut headers = HeaderMap::new();
@@ -962,6 +969,19 @@ mod tests {
         assert!(message.contains(r#"{"data":{"members":[{"id":"x"#));
         // 根本原因(serde)がチェーンに残ること
         assert!(message.contains("EOF") || message.contains("eof"));
+    }
+
+    #[test]
+    fn is_not_found_error_matches_only_404() {
+        let not_found = ApiClient::api_error(
+            StatusCode::NOT_FOUND,
+            r#"{"error":"目標が見つかりません"}"#,
+            Some("application/json"),
+        );
+        let forbidden = ApiClient::api_error(StatusCode::FORBIDDEN, "denied", None);
+
+        assert!(super::is_not_found_error(&not_found));
+        assert!(!super::is_not_found_error(&forbidden));
     }
 
     #[test]

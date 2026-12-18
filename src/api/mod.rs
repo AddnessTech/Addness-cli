@@ -8,6 +8,7 @@ pub use client::ListAllOrganizationsParams;
 pub use client::ListCommentsParams;
 pub use client::ListNotificationsParams;
 pub use client::RelatedFetchError;
+pub use client::is_not_found_error;
 pub use client::{
     ActivityLogByGoalParams, ActivityLogByMemberParams, ActivityLogSummaryParams,
     GoalActivitySummaryParams,

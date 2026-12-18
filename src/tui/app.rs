@@ -570,6 +570,14 @@ fn is_permission_denied_error_text(text: &str) -> bool {
         || text.contains("権限")
 }
 
+/// codex ペインのライブ更新1回分の結果。
+enum CodexRefreshOutcome {
+    Synced(Box<CodexSnapshot>),
+    /// 対象ゴールが削除などで無くなった。取り直しても同じ404が返るだけなので、以降は取りに行かない。
+    GoalNotFound,
+    Failed,
+}
+
 /// codex ペインのライブ更新で取得する Addness 側のスナップショット。
 struct CodexSnapshot {
     title: String,
@@ -1002,8 +1010,9 @@ pub struct App {
 
     /// codex 実行中、対象ゴールを低頻度・非ブロッキングで再取得するための
     /// バックグラウンドタスク（進行中のみ Some）と、前回リフレッシュ時刻。
-    codex_refresh: Option<JoinHandle<Option<CodexSnapshot>>>,
+    codex_refresh: Option<JoinHandle<CodexRefreshOutcome>>,
     last_codex_refresh: Option<Instant>,
+    codex_refresh_stopped: bool,
     /// 直近に Addness 同期が完了した時刻と回数（左ペインの鼓動表示に使う）。
     pub(super) last_codex_sync: Option<Instant>,
     pub(super) codex_sync_tick: u64,
@@ -1076,6 +1085,7 @@ impl App {
             codex_last_scroll_input: None,
             codex_refresh: None,
             last_codex_refresh: None,
+            codex_refresh_stopped: false,
             last_codex_sync: None,
             codex_sync_tick: 0,
             pending_codex_tree_reload: false,
@@ -1651,6 +1661,7 @@ impl App {
         };
 
         // DoD・ステータスを取得して左ペインの初期表示に使う。失敗しても空で続行する。
+        let mut goal_not_found = false;
         let (dod, status_label, initial_body) = match self.api_call(self.client.get_goal(&goal_id))
         {
             Ok(resp) => {
@@ -1660,7 +1671,10 @@ impl App {
                         .to_emoji_string();
                 (goal.description.unwrap_or_default(), status, goal.body)
             }
-            Err(_) => (String::new(), String::new(), None),
+            Err(e) => {
+                goal_not_found = crate::api::is_not_found_error(&e);
+                (String::new(), String::new(), None)
+            }
         };
         let initial_children = self
             .api_call(self.client.get_goal_children(&goal_id, 50, 0))
@@ -1739,7 +1753,14 @@ impl App {
                     "{} body/DoD/子ゴール/通知をここに表示",
                     Local::now().format("%H:%M")
                 ));
+                if goal_not_found {
+                    pane.push_activity(format!(
+                        "{} 対象ゴールを取得できない（404）ため、Addnessとの自動同期を止めました",
+                        Local::now().format("%H:%M")
+                    ));
+                }
                 self.codex = Some(pane);
+                self.codex_refresh_stopped = goal_not_found;
                 self.active_pane = ActivePane::Codex;
                 self.codex_terminal_area = None;
                 self.codex_status_area = None;
@@ -1825,7 +1846,7 @@ impl App {
     }
 
     fn maybe_start_codex_prompt_body_record(&mut self) -> bool {
-        if self.codex_body_record_job.is_some() {
+        if self.codex_body_record_job.is_some() || self.codex_refresh_stopped {
             return false;
         }
         let Some((goal_id, cwd, prompt)) = self.codex.as_mut().and_then(|pane| {
@@ -2038,7 +2059,7 @@ impl App {
     }
 
     fn maybe_start_codex_turn_body_record(&mut self) -> bool {
-        if self.codex_body_record_job.is_some() {
+        if self.codex_body_record_job.is_some() || self.codex_refresh_stopped {
             return false;
         }
         let Some((goal_id, cwd, prompt, summary, turn)) = self.codex.as_mut().and_then(|pane| {
@@ -2184,6 +2205,7 @@ impl App {
         }
         self.codex_refresh = None;
         self.last_codex_refresh = None;
+        self.codex_refresh_stopped = false;
         self.active_pane = ActivePane::Content;
         // codex → 通常UI の構造遷移。前画面の残像を消すため全クリアする。
         self.needs_full_clear = true;
@@ -2377,7 +2399,7 @@ impl App {
             return;
         };
         // 終了後は還流フェーズなので、ここでのポーリングは止める。
-        if pane.finished || self.codex_refresh.is_some() {
+        if pane.finished || self.codex_refresh.is_some() || self.codex_refresh_stopped {
             return;
         }
         let due = self
@@ -2398,7 +2420,13 @@ impl App {
                 client.list_comments(&goal_id),
                 client.get_goal_deliverables(&goal_id),
             );
-            let goal = goal_res.ok()?.data;
+            let goal = match goal_res {
+                Ok(resp) => resp.data,
+                Err(e) if crate::api::is_not_found_error(&e) => {
+                    return CodexRefreshOutcome::GoalNotFound;
+                }
+                Err(_) => return CodexRefreshOutcome::Failed,
+            };
             let status_label =
                 GoalDisplayStatus::from_goal_state(goal.status.as_ref(), goal.is_completed)
                     .to_emoji_string();
@@ -2418,7 +2446,7 @@ impl App {
                 .filter_map(|d| codex_trace_link_label(&d.display_name, d.link_url.as_deref()))
                 .take(3)
                 .collect::<Vec<_>>();
-            Some(CodexSnapshot {
+            CodexRefreshOutcome::Synced(Box::new(CodexSnapshot {
                 title: goal.title,
                 description: goal.description.unwrap_or_default(),
                 body: goal.body,
@@ -2427,7 +2455,7 @@ impl App {
                 deliverable_count,
                 trace_links,
                 children,
-            })
+            }))
         }));
         self.last_codex_refresh = Some(Instant::now());
     }
@@ -2443,7 +2471,21 @@ impl App {
         }
         let handle = self.codex_refresh.take().unwrap();
         // is_finished が真なので block_on は即座に返る。
-        let synced = if let Ok(Some(snap)) = self.rt.block_on(handle) {
+        let snap = match self.rt.block_on(handle) {
+            Ok(CodexRefreshOutcome::Synced(snap)) => Some(*snap),
+            Ok(CodexRefreshOutcome::GoalNotFound) => {
+                self.codex_refresh_stopped = true;
+                if let Some(pane) = self.codex.as_mut() {
+                    let now = Local::now().format("%H:%M");
+                    pane.push_activity(format!(
+                        "{now} 対象ゴールを取得できない（404）ため、Addnessとの自動同期を止めました"
+                    ));
+                }
+                return true;
+            }
+            _ => None,
+        };
+        let synced = if let Some(snap) = snap {
             if let Some(pane) = self.codex.as_mut() {
                 let now = Local::now().format("%H:%M");
 

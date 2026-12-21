@@ -4,6 +4,7 @@ pub mod assignment;
 pub mod challenge;
 pub mod chat;
 pub mod chat_attachment;
+pub mod chat_direct;
 pub mod comment;
 pub mod configure;
 pub mod consent;

@@ -88,7 +88,49 @@ fn chat_message_list_query_suffix(params: &ChatMessageListParams<'_>) -> String 
     }
 }
 
+#[derive(serde::Deserialize)]
+pub struct DirectChatRequest {
+    pub request_id: String,
+    pub text: String,
+}
+
 impl ApiClient {
+    fn agent_requests_path(&self) -> Result<String> {
+        let org = self
+            .org_id
+            .as_deref()
+            .context("Addness の対象組織を選択してください")?;
+        let org = uuid::Uuid::parse_str(org).context("組織IDを確認してください")?;
+        Ok(format!("/api/v2/organizations/{org}/chat-agent-requests"))
+    }
+
+    pub async fn listen_chat_agent(
+        &self,
+        agent: &str,
+        listener_id: &str,
+        once: bool,
+    ) -> Result<Option<DirectChatRequest>> {
+        #[derive(serde::Deserialize)]
+        struct Delivery {
+            request: Option<DirectChatRequest>,
+        }
+        let path = format!("{}/listen", self.agent_requests_path()?);
+        let body = serde_json::json!({"agent": agent, "listener_id": listener_id, "once": once});
+        let response: ApiResponse<Delivery> = self.post(&path, &body).await?;
+        Ok(response.data.request)
+    }
+
+    pub async fn reply_chat_agent(&self, request_id: uuid::Uuid, text: &str) -> Result<()> {
+        let path = format!("{}/{request_id}/reply", self.agent_requests_path()?);
+        let response: ApiResponse<serde_json::Value> =
+            self.post(&path, &serde_json::json!({"text": text})).await?;
+        anyhow::ensure!(
+            response.data["request_id"] == request_id.to_string(),
+            "返信先を確認できませんでした"
+        );
+        Ok(())
+    }
+
     pub async fn get_chat_attachment_url(
         &self,
         room: &str,

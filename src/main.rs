@@ -508,6 +508,7 @@ fn issue_outputs_json(command: &issue::IssueCommands) -> bool {
 
 fn chat_outputs_json(command: &chat::ChatCommands) -> bool {
     match command {
+        chat::ChatCommands::Direct(_) => true,
         chat::ChatCommands::Attachment(args) => args.json,
         chat::ChatCommands::Search { json, .. } => *json,
         chat::ChatCommands::Room { command } => match command {
@@ -943,7 +944,10 @@ async fn main() -> Result<()> {
             issue::handle_issue(command, &client).await
         }
         Some(Commands::Chat { command }) => {
-            let client = build_client()?;
+            let client = match command {
+                chat::ChatCommands::Direct(args) => build_client_for_organization(Some(&args.org))?,
+                _ => build_client()?,
+            };
             chat::handle_chat(command, &client).await
         }
         Some(Commands::Link { command }) => {

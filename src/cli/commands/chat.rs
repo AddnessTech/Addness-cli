@@ -52,6 +52,8 @@ impl ChatVisibility {
 
 #[derive(Subcommand)]
 pub enum ChatCommands {
+    /// Relay your own Dots or Duet mentions to one local client
+    Direct(super::chat_direct::DirectArgs),
     /// Download a message attachment through REST for local viewing
     Attachment(super::chat_attachment::AttachmentArgs),
     /// Search messages (and matching room names) across your DM/group rooms
@@ -508,6 +510,7 @@ fn print_messages_table(messages: &[ChatMessage]) {
 
 pub async fn handle_chat(cmd: &ChatCommands, client: &ApiClient) -> Result<()> {
     match cmd {
+        ChatCommands::Direct(args) => super::chat_direct::run(args, client).await,
         ChatCommands::Attachment(args) => {
             super::chat_attachment::handle_attachment(args, client).await
         }

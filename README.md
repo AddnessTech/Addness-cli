@@ -254,6 +254,32 @@ addness challenge --help
 - `referral` — 紹介リンクの作成と紹介実績の確認。
 - `media` — エディタ内インライン画像/動画のアップロードと表示 URL 取得。
 
+## Dots・Claude Duet で本人宛のメンションに返信する（macOS / Chrome、試験機能）
+
+Addness Direct は、この Mac の CLI と Chrome 拡張を直接つなぎます。本人が Addness チャットで自分の AI をメンションしたとき、そのメッセージ本文を指定の会話に送り、照合できた回答を元のスレッドに掲載します。**元の部屋の参加者全員が回答を読めます。** AI 側の会話にも送信内容が残ります。秘密情報を含む依頼には使わないでください。
+
+1. `addness status --json` でログインと対象組織を確認します。Chrome から起動するため、ターミナルだけの環境変数に依存しないログイン設定が必要です。Addness の個人設定で利用する AI を有効にしてください。ほかの受信設定が有効だと接続できません。
+2. このリポジトリで次を実行します。dot の URL は `https://chatgpt.com/dots/<UUID>~<会話ID>` 形式の本人のメイン会話を指定します。Duet の対象は `https://claude.ai/duet` 固定です。
+
+   ```sh
+   cargo build --release --locked
+   scripts/install-chat-direct-macos.sh target/release/addness '<組織UUID>' '<dotのURL>'
+   ```
+
+3. Chrome の `chrome://extensions` でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」で表示されたフォルダを選びます。Addness Direct の拡張機能 ID をコピーして登録します。
+
+   ```sh
+   scripts/install-chat-direct-macos.sh target/release/addness '<組織UUID>' '<dotのURL>' '<拡張機能ID>'
+   ```
+
+4. 本人のアカウントで対象の会話を再読み込みします。入力欄を空にして「Addness Direct」から「接続テストを送る」を選ぶと、その会話に計算問題を1通送ります。Addness への投稿はありません。実際の受信には会話ごとに「待ち受けを開始」を押します。
+
+Mac を起動し、対象タブを開いたままにしてください。「Addness Direct を停止」、ページ移動、再読み込み、タブを閉じる操作で停止します。再開には改めて開始操作が必要です。ブラウザ側の表示変更、下書き、55秒以内に照合できない回答などで停止した場合、再送前に AI の会話と元の部屋を確認してください。
+
+拡張には Addness の認証情報を渡しません。`addness chat direct --native` が組織と AI を固定して受信します。待機時の API 要求は約25秒に1回、2つの AI で合計約288回/時です。回答ごとに返信と次の受信が発生し、ほかの CLI コマンドと送信上限を共有します。受信の診断には `addness chat direct --org '<組織UUID>' --agent dots --once --json` が使えます。診断中も実際の依頼を受け取るため、拡張を停止し、依頼が来ない時間に実行してください。
+
+削除時は受信を停止し、Chrome からこの拡張を削除します。ローカルのファイルは `~/Library/Application Support/Addness Direct/` と `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` 内の `com.addness.direct.dots.json`、`com.addness.direct.duet.json` です。
+
 ## TUI（ターミナル UI）
 
 サブコマンドなしで起動すると、ゴールツリーを操作できる対話的な TUI が開きます:

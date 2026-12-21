@@ -50,8 +50,15 @@ impl Fixture {
                     let count = socket.read(&mut buffer).unwrap();
                     assert!(count > 0);
                     bytes.extend_from_slice(&buffer[..count]);
-                    if bytes.windows(4).any(|part| part == b"\r\n\r\n") {
-                        break;
+                    if let Some(end) = bytes.windows(4).position(|part| part == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&bytes[..end]).to_ascii_lowercase();
+                        let length = headers
+                            .lines()
+                            .find_map(|line| line.strip_prefix("content-length: "))
+                            .map_or(0, |value| value.parse::<usize>().unwrap());
+                        if bytes.len() >= end + 4 + length {
+                            break;
+                        }
                     }
                 }
                 recorded
@@ -527,4 +534,90 @@ fn attachment_failure_removes_the_incomplete_file() {
     );
     assert!(!output.status.success());
     assert!(!output_path.exists());
+}
+
+#[test]
+fn direct_chat_delivers_one_matching_answer_without_exposing_credentials() {
+    use std::io::{BufRead, BufReader};
+    use std::process::Stdio;
+    for agent in ["dots", "duet"] {
+        let fixture = Fixture::new(vec![
+            (
+                "200 OK",
+                json!({"data":{"request":{"request_id":ID,"text":"本人の質問"}}}),
+            ),
+            ("200 OK", json!({"data":{"request_id":ID}})),
+        ]);
+        let mut child = Command::new(env!("CARGO_BIN_EXE_addness"))
+            .args([
+                "chat", "direct", "--agent", agent, "--org", ID, "--native", "--once",
+            ])
+            .env("ADDNESS_API_TOKEN", "private-addness-key")
+            .env("ADDNESS_API_URL", &fixture.url)
+            .env("ADDNESS_CACHE_DIR", &fixture.cache)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        let mut send = |value: Value| {
+            let message = value.to_string();
+            stdin
+                .write_all(&(message.len() as u32).to_ne_bytes())
+                .unwrap();
+            stdin.write_all(message.as_bytes()).unwrap();
+        };
+        let mut read = || {
+            let mut size = [0; 4];
+            stdout.read_exact(&mut size).unwrap();
+            let length = u32::from_ne_bytes(size) as usize;
+            assert!(length < 128 * 1024);
+            let mut bytes = vec![0; length];
+            stdout.read_exact(&mut bytes).unwrap();
+            serde_json::from_slice::<Value>(&bytes).unwrap()
+        };
+        send(json!({"ready":agent}));
+        let request = read();
+        assert_eq!(request["agent"], agent);
+        assert_eq!(request["status"], "request");
+        let prompt = request["prompt"].as_str().unwrap();
+        assert!(prompt.contains("本人の質問"));
+        assert!(!prompt.contains(ID) && !prompt.contains("private-addness-key"));
+        let marker = request["marker"].as_str().unwrap();
+        send(json!({"answer":format!("{marker}\n本人への回答\nEND-{marker}")}));
+        assert_eq!(read(), json!({"status":"replied","agent":agent}));
+        assert!(child.wait().unwrap().success());
+        assert!(stdout.fill_buf().unwrap().is_empty());
+        let base = format!("/api/v2/organizations/{ID}/chat-agent-requests");
+        assert_eq!(
+            fixture.paths(),
+            [
+                format!("POST {base}/listen HTTP/1.1"),
+                format!("POST {base}/{ID}/reply HTTP/1.1")
+            ]
+        );
+        let requests = fixture.requests.lock().unwrap();
+        let body = |i: usize| {
+            serde_json::from_str::<Value>(requests[i].split_once("\r\n\r\n").unwrap().1).unwrap()
+        };
+        assert_eq!(body(0)["agent"], agent);
+        assert_eq!(body(0)["once"], true);
+        assert_eq!(body(1), json!({"text":"本人への回答"}));
+    }
+}
+
+#[test]
+fn direct_chat_does_not_retry_a_rate_limited_listen() {
+    let fixture = Fixture::new(vec![(
+        "429 Too Many Requests",
+        json!({"message":"rate limited"}),
+    )]);
+    let output = fixture.run(
+        "test-token",
+        &["chat", "direct", "--agent", "dots", "--org", ID, "--once"],
+    );
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    assert_eq!(fixture.paths().len(), 1);
 }

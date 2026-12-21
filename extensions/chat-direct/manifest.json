@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Addness Direct",
+  "description": "選択した本人の dot または Claude Duet のメイン会話を Addness CLI に接続します。",
+  "version": "0.1.0",
+  "permissions": ["nativeMessaging"],
+  "content_scripts": [{
+    "matches": ["https://chatgpt.com/dots/SET-YOUR-DOT-URL", "https://claude.ai/duet"],
+    "js": ["conversation.js"],
+    "run_at": "document_idle"
+  }],
+  "action": { "default_title": "Addness Direct の接続を開始・停止" },
+  "background": { "service_worker": "worker.js" }
+}

@@ -280,6 +280,12 @@ Mac を起動し、対象タブを開いたままにしてください。「Addn
 
 削除時は受信を停止し、Chrome からこの拡張を削除します。ローカルのファイルは `~/Library/Application Support/Addness Direct/` と `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` 内の `com.addness.direct.dots.json`、`com.addness.direct.duet.json` です。
 
+### 常時稼働する Linux に受信を移す（試験機能）
+
+自分だけが使う Linux 上の Chromium に同じ拡張を導入できます。受信中はスマホからも Addness でメンションできます。PC の電源を切っても Linux 側の会話を開いておく必要があります。サーバー管理者はブラウザのログイン情報や CLI の認証情報にアクセスし得るため、信頼できる専用環境を使ってください。
+
+手順は [Linux での受信と停止](scripts/chat-direct-linux/README.md) を参照してください。受信先は AI ごとに1つです。既存の接続は、新しい環境で接続テストが通ってから停止してください。
+
 ## TUI（ターミナル UI）
 
 サブコマンドなしで起動すると、ゴールツリーを操作できる対話的な TUI が開きます:

@@ -41,6 +41,9 @@ jobs:
       - name: Installer regression tests
         run: python3 .github/scripts/test-installers.py target/debug/addness
 
+      - name: Test isolated Linux chat hosts with offline probes
+        run: python3 -Werror scripts/test-chat-direct-linux.py target/debug/addness
+
       - uses: actions/setup-node@v7
         with:
           node-version: 22

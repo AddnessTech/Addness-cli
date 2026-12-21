@@ -1,0 +1,31 @@
+#!/bin/sh
+# Run only while signing in. Do not forward a display permanently.
+set -eu
+umask 077
+cd "$(dirname "$0")"
+run="${XDG_RUNTIME_DIR:?}/addness-direct"
+DISPLAY=$(cat "$run/display")
+XAUTHORITY="$run/Xauthority"
+export DISPLAY XAUTHORITY
+case "${1:-}" in
+    login) exec ./cli login ;;
+    view)
+        tmp=$(mktemp -d "$run/setup.XXXXXXXX")
+        trap 'rm -f "$tmp/password" "$tmp/view.sock"; rmdir "$tmp"' EXIT
+        trap 'exit 1' INT TERM HUP
+        if command -v tigervncpasswd >/dev/null; then
+            tigervncpasswd "$tmp/password"
+        else
+            vncpasswd "$tmp/password"
+        fi
+        printf 'Private VNC socket: %s/view.sock\n' "$tmp"
+        if command -v X0tigervnc >/dev/null; then
+            server=X0tigervnc
+        else
+            server=x0vncserver
+        fi
+        "$server" -display "$DISPLAY" -rfbport -1 -rfbunixpath "$tmp/view.sock" \
+          -SecurityTypes VncAuth -PasswordFile "$tmp/password"
+        ;;
+    *) echo 'Usage: ./setup view | ./setup login' >&2; exit 2 ;;
+esac

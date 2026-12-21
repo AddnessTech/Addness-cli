@@ -1,0 +1,10 @@
+#!/bin/sh
+# The virtual display stays with the user service, independent of SSH.
+set -eu
+umask 077
+cd "$(dirname "$0")"
+: "${DISPLAY:?}" "${XAUTHORITY:?}" "${XDG_RUNTIME_DIR:?}"
+printf '%s\n' "$DISPLAY" > "$XDG_RUNTIME_DIR/addness-direct/display"
+unset WAYLAND_DISPLAY
+openbox --sm-disable >/dev/null 2>&1 &
+exec ./browser

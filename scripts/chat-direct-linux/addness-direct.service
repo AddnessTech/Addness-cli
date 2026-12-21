@@ -1,0 +1,18 @@
+[Unit]
+Description=Addness Direct dedicated Chromium session
+After=network-online.target
+
+[Service]
+Type=exec
+WorkingDirectory=%h/.local/share/addness-direct
+UMask=0077
+RuntimeDirectory=addness-direct
+RuntimeDirectoryMode=0700
+StandardOutput=null
+StandardError=null
+ExecStart=/usr/bin/xvfb-run -a -f %t/addness-direct/Xauthority -s "-screen 0 1440x900x24 -nolisten tcp" /usr/bin/dbus-run-session -- %h/.local/share/addness-direct/session
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=default.target

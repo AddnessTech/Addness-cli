@@ -6813,9 +6813,10 @@ mod update_deliverable_tests {
             path.display().to_string(),
         );
         std::fs::remove_file(&path).unwrap();
-        assert_eq!(task.join().unwrap().len(), 2);
+        // 送り直していない事はここでは確かめていない（tests/direct_rest_cli.rs で確かめている）。
+        task.join().unwrap();
 
-        // 1 行のステータスバーで切れずに読める位置に出ること。
+        // サーバーの説明が、1 行のステータスバーの先頭側に出ること（長い文の後ろは切れる）。
         let mut term = Terminal::new(TestBackend::new(80, 24)).unwrap();
         term.draw(|f| super::super::ui::draw(f, &mut app)).unwrap();
         let screen: String = term

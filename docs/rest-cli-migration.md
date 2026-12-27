@@ -18,7 +18,7 @@ MCP の表示用加工、フォルダパスの補完、一覧からの関連情�
 
 既存の `goal`、`form`、`comment`、`deliverable`、`chat`、`challenge` などの専用コマンドは引き続き使える。Analytics/KPI、CRMの書き込み、汎用Drive、ナレッジ、録画一覧、個人ルーティン、エージェント管理など、旧 `mcp call` だけで使えた残りの機能は、この変更では専用コマンド未対応。必要な操作が `--help` に無い場合は未対応と報告する。
 
-`deliverable update` と TUI の成果物の更新は、読み込んだファイルに `editToken` がある時、本文の保存に `If-Match`（編集世代）と `Idempotency-Key`（操作 ID）を付ける。無い時は付けない。ほかの保存との衝突・保存の一時停止・結果が不明の時も自動では送り直さず、サーバーの説明を表示して終わる。
+`deliverable update` と TUI の成果物の更新は、本文の保存に、読み込んだ `editToken` を使って `If-Match`（編集世代）と `Idempotency-Key`（操作 ID）を付ける。`editToken` はファイルには常に返る。返らない時（リンク・フォルダと、`editToken` を返さない古い backend）は、どちらも付けない。ほかの保存との衝突・保存の一時停止・結果が不明の時も自動では送り直さず、サーバーの説明を表示して終わる。
 
 ## 呼び出しが増え続ける処理への対策
 

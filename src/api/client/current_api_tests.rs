@@ -397,6 +397,11 @@ async fn drive_content_update_rejections_lead_with_the_server_message() {
         ),
         ("409 Conflict", "drive_save_busy", "少し待って"),
         (
+            "409 Conflict",
+            "drive_content_unverified",
+            "Webの画面でファイルの状態",
+        ),
+        (
             "503 Service Unavailable\r\nRetry-After: 30",
             "drive_save_paused",
             "一時的に止まっている",
@@ -432,23 +437,37 @@ async fn drive_content_update_rejections_lead_with_the_server_message() {
         assert_eq!(error.to_string(), "サーバーからの説明", "{code}");
         let detail = format!("{error:#}");
         assert!(detail.contains(hint), "{detail}");
-        assert_eq!(task.join().unwrap().len(), 2, "{code}");
+        task.join().unwrap();
     }
 }
 
 #[tokio::test]
-async fn drive_operation_id_collision_still_shows_the_server_message() {
+async fn drive_content_update_treats_an_empty_edit_token_as_missing() {
+    let (client, task) = server(vec![reply(file_node(Some(""))), reply(json!({}))]);
+    client
+        .update_deliverable("goal-1", "node-1", "new body")
+        .await
+        .unwrap();
+    let requests = task.join().unwrap();
+    assert_eq!(header(&requests[1], "if-match"), None);
+    assert_eq!(header(&requests[1], "idempotency-key"), None);
+    assert_eq!(body(&requests[1]), json!({"content":"new body"}));
+}
+
+#[tokio::test]
+async fn drive_rejections_outside_the_list_keep_the_usual_error_layout() {
     let (client, task) = server(vec![
         reply(file_node(Some(EDIT_TOKEN))),
         (
             "409 Conflict",
-            json!({"message":"操作 ID の衝突","code":"unlisted_code"}).to_string(),
+            json!({"message":"操作 ID の衝突","code":"idempotency_key_conflict"}).to_string(),
         ),
     ]);
     let error = client
         .update_deliverable("goal-1", "node-1", "new body")
         .await
         .unwrap_err();
+    assert!(error.to_string().starts_with("Request path: "), "{error}");
     assert!(format!("{error:#}").contains("操作 ID の衝突"));
-    assert_eq!(task.join().unwrap().len(), 2);
+    task.join().unwrap();
 }

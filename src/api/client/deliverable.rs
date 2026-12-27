@@ -25,7 +25,7 @@ struct DriveNode {
     parent_id: Option<String>,
     #[serde(default)]
     goals: Option<Vec<DriveGoal>>,
-    /// 編集世代。まだ無いファイルでは項目ごと返らない。
+    /// 編集世代。ファイルには常に返る。リンク・フォルダと、`editToken` を返さない古い backend では項目ごと無い。
     #[serde(default)]
     edit_token: Option<String>,
 }
@@ -100,10 +100,10 @@ fn link_display_name(name: &str) -> String {
     }
 }
 
-/// Drive の本文の保存に付けるヘッダー。編集世代が無いファイルでは何も付けない。
+/// Drive の本文の保存に付けるヘッダー。編集世代が無い（空文字を含む）時は何も付けない。
 fn content_save_headers(edit_token: Option<&str>) -> Result<HeaderMap> {
     let mut headers = HeaderMap::new();
-    if let Some(edit_token) = edit_token {
+    if let Some(edit_token) = edit_token.filter(|token| !token.is_empty()) {
         headers.insert(
             IF_MATCH,
             HeaderValue::from_str(&format!("\"{edit_token}\""))

@@ -195,6 +195,10 @@ fn drive_save_rejection(body: &str) -> Option<(Option<String>, &'static str)> {
         "drive_save_busy" => {
             "ほかの操作と重なったため、更新していません。少し待ってからもう一度実行してください。"
         }
+        "drive_content_unverified" => {
+            "今の本文を確かめられなかったため、更新していません。\n\
+             時間をおいてもう一度実行し、続く場合はWebの画面でファイルの状態を確かめてください。"
+        }
         "drive_save_paused" | "drive_version_paused" => {
             "保存が一時的に止まっているため、更新していません。しばらく待ってからもう一度実行してください。"
         }

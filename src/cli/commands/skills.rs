@@ -4,7 +4,7 @@ const SKILLS_PROMPT: &str = r#"# Addness CLI Skills
 
 ## Addnessとは
 
-Addnessは「AIと一緒に人生を進める新しいOS」です。
+Addness（アドネス）は、Claude Code・CodexなどのAIエージェントとつないで使う、チーム向けの目標・タスク管理ツールです。
 個人やチームのゴール（目標）をツリー構造で管理し、進捗の可視化・振り返り・コメントによるコミュニケーションを通じて目標達成を支援するプラットフォームです。
 
 Addness CLIはターミナルからAddnessのゴール管理機能を操作するためのコマンドラインツールです。

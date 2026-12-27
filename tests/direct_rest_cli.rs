@@ -621,3 +621,40 @@ fn direct_chat_does_not_retry_a_rate_limited_listen() {
     assert!(output.stdout.is_empty());
     assert_eq!(fixture.paths().len(), 1);
 }
+
+#[test]
+fn deliverable_update_reports_a_conflict_without_resending() {
+    let fixture = Fixture::new(vec![
+        (
+            "200 OK",
+            json!({"id":"node-1","name":"memo.md","kind":"file","editToken":ID,
+                "goals":[{"objectiveId":"goal-1"}]}),
+        ),
+        (
+            "412 Precondition Failed",
+            json!({"message":"ほかの人が先に保存しました","code":"drive_edit_conflict"}),
+        ),
+    ]);
+    let output = fixture.run(
+        "drive-conflict",
+        &[
+            "deliverable",
+            "update",
+            "--goal",
+            "goal-1",
+            "node-1",
+            "--content",
+            "new",
+        ],
+    );
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(stderr.contains("ほかの人が先に保存しました"), "{stderr}");
+    assert_eq!(
+        fixture.paths(),
+        [
+            "GET /api/v2/drive/nodes/node-1 HTTP/1.1",
+            "PUT /api/v2/drive/nodes/node-1/content HTTP/1.1",
+        ]
+    );
+}

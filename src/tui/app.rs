@@ -5123,7 +5123,7 @@ impl App {
                 self.reload_deliverables_for_goal(&goal_id);
             }
             Err(e) => {
-                self.set_error_message(format!("Failed to update deliverable: {e}"));
+                self.set_error_message(format!("Failed to update deliverable: {e:#}"));
             }
         }
     }
@@ -6783,5 +6783,49 @@ mod checkpoint_tests {
         let result = git_create_checkpoint(&dir.display().to_string(), "refs/addness/x", "cp");
         assert!(matches!(result, CheckpointJobResult::NotRepo));
         let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod update_deliverable_tests {
+    use super::*;
+    use crate::api::test_support::server;
+    use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn rejected_update_shows_the_server_message_in_the_status_bar() {
+        let node = r#"{"id":"node-1","name":"a.md","kind":"file","editToken":"token-1",
+            "goals":[{"objectiveId":"goal-1"}]}"#;
+        let (client, task) = server(vec![
+            ("200 OK\r\nContent-Type: application/json", node.to_string()),
+            (
+                "412 Precondition Failed\r\nContent-Type: application/json",
+                r#"{"message":"another save came first","code":"drive_edit_conflict"}"#.to_string(),
+            ),
+        ]);
+        let path = std::env::temp_dir().join(format!("addness-update-{}.md", uuid::Uuid::new_v4()));
+        std::fs::write(&path, "new").unwrap();
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let mut app = App::new(client, rt.handle().clone());
+        app.modal_submit_update_deliverable(
+            "goal-1".into(),
+            "node-1".into(),
+            path.display().to_string(),
+        );
+        std::fs::remove_file(&path).unwrap();
+        // 送り直していない事はここでは確かめていない（tests/direct_rest_cli.rs で確かめている）。
+        task.join().unwrap();
+
+        // サーバーの説明が、1 行のステータスバーの先頭側に出ること（長い文の後ろは切れる）。
+        let mut term = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        term.draw(|f| super::super::ui::draw(f, &mut app)).unwrap();
+        let screen: String = term
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(screen.contains("another save came first"), "{screen}");
     }
 }

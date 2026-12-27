@@ -9,6 +9,8 @@ pub use client::ListCommentsParams;
 pub use client::ListNotificationsParams;
 pub use client::RelatedFetchError;
 pub use client::is_not_found_error;
+#[cfg(test)]
+pub(crate) use client::test_support;
 pub use client::{
     ActivityLogByGoalParams, ActivityLogByMemberParams, ActivityLogSummaryParams,
     GoalActivitySummaryParams,

@@ -326,3 +326,148 @@ async fn api_client_advertises_and_decompresses_gzip_and_brotli() {
         assert!(encodings.iter().any(|encoding| encoding == "br"));
     }
 }
+
+const EDIT_TOKEN: &str = "0b6f7c1e-3a52-4d0c-9a53-1f1f5d1c2a10";
+
+fn file_node(edit_token: Option<&str>) -> Value {
+    let mut node = json!({"id":"node-1","name":"memo.md","kind":"file",
+        "parentId":"folder-1","goals":[{"objectiveId":"goal-1"}]});
+    if let Some(edit_token) = edit_token {
+        node["editToken"] = json!(edit_token);
+    }
+    node
+}
+
+fn header<'a>(request: &'a str, name: &str) -> Option<&'a str> {
+    let headers = request.split_once("\r\n\r\n").unwrap().0;
+    headers.lines().skip(1).find_map(|line| {
+        let (key, value) = line.split_once(": ")?;
+        key.eq_ignore_ascii_case(name).then_some(value)
+    })
+}
+
+#[tokio::test]
+async fn drive_content_update_sends_edit_token_and_a_fresh_operation_id() {
+    let mut operation_ids = std::collections::HashSet::new();
+    for _ in 0..2 {
+        let (client, task) = server(vec![
+            reply(file_node(Some(EDIT_TOKEN))),
+            reply(json!({"editToken":"next"})),
+        ]);
+        let updated = client
+            .update_deliverable("goal-1", "node-1", "new body")
+            .await
+            .unwrap();
+        assert_eq!(updated.data.content.as_deref(), Some("new body"));
+        let requests = task.join().unwrap();
+        assert!(requests[1].starts_with("PUT /api/v2/drive/nodes/node-1/content "));
+        assert_eq!(
+            header(&requests[1], "if-match"),
+            Some(format!("\"{EDIT_TOKEN}\"").as_str())
+        );
+        let operation_id = header(&requests[1], "idempotency-key").unwrap();
+        uuid::Uuid::parse_str(operation_id).unwrap();
+        operation_ids.insert(operation_id.to_string());
+        assert_eq!(body(&requests[1]), json!({"content":"new body"}));
+    }
+    assert_eq!(operation_ids.len(), 2, "each update needs its own ID");
+}
+
+#[tokio::test]
+async fn drive_content_update_without_edit_token_keeps_the_plain_request() {
+    let (client, task) = server(vec![reply(file_node(None)), reply(json!({}))]);
+    client
+        .update_deliverable("goal-1", "node-1", "new body")
+        .await
+        .unwrap();
+    let requests = task.join().unwrap();
+    assert!(requests[1].starts_with("PUT /api/v2/drive/nodes/node-1/content "));
+    assert_eq!(header(&requests[1], "if-match"), None);
+    assert_eq!(header(&requests[1], "idempotency-key"), None);
+    assert_eq!(body(&requests[1]), json!({"content":"new body"}));
+}
+
+#[tokio::test]
+async fn drive_content_update_rejections_lead_with_the_server_message() {
+    for (status, code, hint) in [
+        (
+            "412 Precondition Failed",
+            "drive_edit_conflict",
+            "上書きします",
+        ),
+        ("409 Conflict", "drive_save_busy", "少し待って"),
+        (
+            "409 Conflict",
+            "drive_content_unverified",
+            "Webの画面でファイルの状態",
+        ),
+        (
+            "503 Service Unavailable\r\nRetry-After: 30",
+            "drive_save_paused",
+            "一時的に止まっている",
+        ),
+        (
+            "503 Service Unavailable\r\nRetry-After: 30",
+            "drive_version_paused",
+            "一時的に止まっている",
+        ),
+        (
+            "428 Precondition Required",
+            "drive_save_info_required",
+            "addness update",
+        ),
+        (
+            "500 Internal Server Error",
+            "drive_save_unconfirmed",
+            "確認できませんでした",
+        ),
+    ] {
+        // 応答は 2 つだけ用意する。送り直すと接続に失敗し、下の文にならない。
+        let (client, task) = server(vec![
+            reply(file_node(Some(EDIT_TOKEN))),
+            (
+                status,
+                json!({"message":"サーバーからの説明","code":code}).to_string(),
+            ),
+        ]);
+        let error = client
+            .update_deliverable("goal-1", "node-1", "new body")
+            .await
+            .unwrap_err();
+        assert_eq!(error.to_string(), "サーバーからの説明", "{code}");
+        let detail = format!("{error:#}");
+        assert!(detail.contains(hint), "{detail}");
+        task.join().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn drive_content_update_treats_an_empty_edit_token_as_missing() {
+    let (client, task) = server(vec![reply(file_node(Some(""))), reply(json!({}))]);
+    client
+        .update_deliverable("goal-1", "node-1", "new body")
+        .await
+        .unwrap();
+    let requests = task.join().unwrap();
+    assert_eq!(header(&requests[1], "if-match"), None);
+    assert_eq!(header(&requests[1], "idempotency-key"), None);
+    assert_eq!(body(&requests[1]), json!({"content":"new body"}));
+}
+
+#[tokio::test]
+async fn drive_rejections_outside_the_list_keep_the_usual_error_layout() {
+    let (client, task) = server(vec![
+        reply(file_node(Some(EDIT_TOKEN))),
+        (
+            "409 Conflict",
+            json!({"message":"操作 ID の衝突","code":"idempotency_key_conflict"}).to_string(),
+        ),
+    ]);
+    let error = client
+        .update_deliverable("goal-1", "node-1", "new body")
+        .await
+        .unwrap_err();
+    assert!(error.to_string().starts_with("Request path: "), "{error}");
+    assert!(format!("{error:#}").contains("操作 ID の衝突"));
+    task.join().unwrap();
+}

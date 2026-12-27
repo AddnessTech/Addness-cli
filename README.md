@@ -4,7 +4,9 @@
   <img src="assets/addness-cli-demo.gif" alt="Addness CLI デモ" width="900">
 </p>
 
-Addness CLI は、ローカルの開発環境・スクリプト・AIコーディングエージェントから Addness を操作するためのターミナルインターフェースです。
+Addness CLI is the command-line interface for [Addness](https://hp.addness.com/), a goal and task management tool for teams that works with AI agents such as Claude Code and Codex. Read and update goals, to-dos and comments from your terminal, scripts and CI. The rest of this README is in Japanese. English overview: https://hp.addness.com/connect/cli . To connect an AI over MCP instead, see https://github.com/AddnessTech/addness-mcp .
+
+Addness CLI は、ローカルの開発環境・スクリプト・AIコーディングエージェントから Addness を操作するためのターミナルインターフェースです。Addness（アドネス）は、AIとつなぐチーム向けの目標・タスク管理ツールです（[製品サイト](https://hp.addness.com/ja)・[CLI の紹介](https://hp.addness.com/ja/connect/cli)・[MCP でつなぐ場合](https://github.com/AddnessTech/addness-mcp)）。
 
 コマンドラインから離れることなく、ゴールの確認、進捗の更新、コメントの記入、組織の切り替え、プルリクエストと Addness の紐付けを行えます。
 

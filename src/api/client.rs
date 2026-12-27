@@ -31,7 +31,7 @@ mod referral;
 mod search;
 mod streak;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 mod user;
 
 pub use activity::{
@@ -183,6 +183,38 @@ fn send_failure_context(url: &str, attempts: usize) -> String {
     )
 }
 
+/// Drive の本文の保存が断られた時の、サーバーの `message` と次にすること。
+/// ほかの API エラーの出し方を変えないよう、保存の断りの `code` だけを対象にする。
+fn drive_save_rejection(body: &str) -> Option<(Option<String>, &'static str)> {
+    let body: serde_json::Value = serde_json::from_str(body).ok()?;
+    let hint = match body["code"].as_str()? {
+        "drive_edit_conflict" => {
+            "読み込んだ後に別の保存が入ったため、更新していません。\n\
+             もう一度実行すると今の内容を上書きします。先に最新の内容を確かめ、必要な変更を取り込んでから実行してください。"
+        }
+        "drive_save_busy" => {
+            "ほかの操作と重なったため、更新していません。少し待ってからもう一度実行してください。"
+        }
+        "drive_save_paused" | "drive_version_paused" => {
+            "保存が一時的に止まっているため、更新していません。しばらく待ってからもう一度実行してください。"
+        }
+        "drive_save_unconfirmed" => {
+            "更新できたかどうかを確認できませんでした。\n\
+             今の内容を確かめ、更新されていない時だけもう一度実行してください。"
+        }
+        "drive_save_info_required" => {
+            "保存に必要な情報が足りないため、更新していません。もう一度実行し、続く場合はCLIを最新版にしてください（Run: addness update）。"
+        }
+        _ => return None,
+    };
+    let message = body["message"]
+        .as_str()
+        .map(str::trim)
+        .filter(|message| !message.is_empty())
+        .map(str::to_owned);
+    Some((message, hint))
+}
+
 /// `ApiClient::api_error` が 404 から作ったエラーか。
 pub fn is_not_found_error(err: &anyhow::Error) -> bool {
     err.chain()
@@ -276,6 +308,9 @@ impl ApiClient {
     }
 
     fn error_hint(status: StatusCode, body: &str, content_type: Option<&str>) -> Option<String> {
+        if let Some((_, hint)) = drive_save_rejection(body) {
+            return Some(hint.to_string());
+        }
         match status {
             // 401 Unauthorized
             StatusCode::UNAUTHORIZED => {
@@ -495,6 +530,10 @@ impl ApiClient {
             let body = response.text().await.unwrap_or_default();
             let mut error = Self::api_error(status, &body, content_type.as_deref())
                 .context(format!("Request path: {}{diagnostics}", request_path(url)));
+            // TUI は 1 行で出すため、利用者に見せる文を一番外側に置く。
+            if let Some((Some(message), _)) = drive_save_rejection(&body) {
+                error = error.context(message);
+            }
             if let Some(cooldown) = cooldown {
                 error = error.context(cooldown);
             }
@@ -717,6 +756,17 @@ impl ApiClient {
     ) -> Result<T> {
         let (url, req) = self.request(Method::PUT, path, true)?;
         self.send_json(req.json(body), &url).await
+    }
+
+    /// PUT with JSON body plus request-specific headers, and JSON response.
+    pub(super) async fn put_with_headers<T: DeserializeOwned, B: Serialize>(
+        &self,
+        path: &str,
+        body: &B,
+        headers: HeaderMap,
+    ) -> Result<T> {
+        let (url, req) = self.request(Method::PUT, path, true)?;
+        self.send_json(req.json(body).headers(headers), &url).await
     }
 
     /// PUT with JSON body, expects 204 No Content response.

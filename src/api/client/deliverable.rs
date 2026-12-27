@@ -3,6 +3,7 @@ use crate::api::{
     DeliverableType, RelatedFetchError,
 };
 use anyhow::{Context, Result, bail};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue, IF_MATCH};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
@@ -24,6 +25,9 @@ struct DriveNode {
     parent_id: Option<String>,
     #[serde(default)]
     goals: Option<Vec<DriveGoal>>,
+    /// 編集世代。まだ無いファイルでは項目ごと返らない。
+    #[serde(default)]
+    edit_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -94,6 +98,23 @@ fn link_display_name(name: &str) -> String {
     } else {
         normalized
     }
+}
+
+/// Drive の本文の保存に付けるヘッダー。編集世代が無いファイルでは何も付けない。
+fn content_save_headers(edit_token: Option<&str>) -> Result<HeaderMap> {
+    let mut headers = HeaderMap::new();
+    if let Some(edit_token) = edit_token {
+        headers.insert(
+            IF_MATCH,
+            HeaderValue::from_str(&format!("\"{edit_token}\""))
+                .context("Drive returned an invalid editToken")?,
+        );
+        headers.insert(
+            HeaderName::from_static("idempotency-key"),
+            HeaderValue::from_str(&uuid::Uuid::new_v4().to_string())?,
+        );
+    }
+    Ok(headers)
 }
 
 impl ApiClient {
@@ -308,10 +329,12 @@ impl ApiClient {
             bail!("Drive content exceeds 4 MiB");
         }
         let node = self.scoped_deliverable(goal_id, id).await?;
+        // 412 も結果が分からない失敗も自動で送り直さない（ほかの人の保存を上書きしないため）。
         let _: Value = self
-            .put(
+            .put_with_headers(
                 &format!("{NODES}/{}/content", node.id),
                 &json!({"content": content}),
+                content_save_headers(node.edit_token.as_deref())?,
             )
             .await?;
         let mut data = node.deliverable(goal_id);

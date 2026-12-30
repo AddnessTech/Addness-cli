@@ -1,7 +1,7 @@
 use anyhow::Result;
-use futures::TryStreamExt;
 
 use super::issue::encode_path_segment;
+use super::sse::consume_sse_stream;
 use crate::api::{
     ApiClient, ApiResponse, CoreValuesChatStreamRequest, CoreValuesMessage, CoreValuesThread,
 };
@@ -21,21 +21,15 @@ impl ApiClient {
     pub async fn stream_core_values_chat<F>(
         &self,
         req: &CoreValuesChatStreamRequest,
-        mut on_event: F,
+        on_event: F,
     ) -> Result<()>
     where
         F: FnMut(&str, &str) -> Result<()>,
     {
-        use eventsource_stream::Eventsource;
-
         let response = self
             .post_stream("/api/v2/ai-core-values/stream", req)
             .await?;
-        let mut events = response.bytes_stream().eventsource();
-        while let Some(event) = events.try_next().await? {
-            on_event(&event.event, &event.data)?;
-        }
-        Ok(())
+        consume_sse_stream(response, on_event).await
     }
 
     /// GET /api/v2/ai-core-values/threads

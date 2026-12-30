@@ -30,11 +30,7 @@ jobs:
       # 直っても issue を閉じないため古い issue が残り続けた（#213, #219-#227）。
       # issue は作らず、検出時は workflow の失敗（既存の失敗通知）で気づく運用にする。
       - name: cargo audit
-        # RUSTSEC-2026-0097: rand unsound only when using a custom logger with
-        # rand::rng(). Not applicable here, and the remaining 0.8.5 is pulled in
-        # transitively by oauth2 with no patched 0.8.x release. The 0.9.x line is
-        # already updated to the patched 0.9.4.
-        run: cargo audit --ignore RUSTSEC-2026-0097
+        run: cargo audit
 
   secret-patterns:
     name: secret patterns

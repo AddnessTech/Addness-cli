@@ -38,6 +38,5 @@ spki = "0.8"
 sha2 = "0.10"
 clap_complete = "4.6.0"
 regex = "1.12.3"
-eventsource-stream = "0.2"
 ratatui = "0.30.0"
 pulldown-cmark = { version = "0.13.6", default-features = false }

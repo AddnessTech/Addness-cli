@@ -76,10 +76,7 @@ impl SseParser {
         if !self.pending_utf8.is_empty() {
             bail!("incomplete UTF-8 sequence at end of SSE stream");
         }
-        if self.pending_cr {
-            self.pending_cr = false;
-            self.process_line(on_event)?;
-        }
+        self.pending_cr = false;
         Ok(())
     }
 
@@ -91,15 +88,16 @@ impl SseParser {
             if self.pending_cr {
                 self.pending_cr = false;
                 if ch == '\n' {
-                    self.process_line(on_event)?;
                     continue;
                 }
-                self.process_line(on_event)?;
             }
 
             match ch {
                 '\n' => self.process_line(on_event)?,
-                '\r' => self.pending_cr = true,
+                '\r' => {
+                    self.process_line(on_event)?;
+                    self.pending_cr = true;
+                }
                 other => self.line_buf.push(other),
             }
         }
@@ -250,5 +248,21 @@ mod tests {
             })
             .unwrap();
         assert!(events.is_empty());
+    }
+
+    #[test]
+    fn dispatches_cr_only_event_immediately_without_waiting_for_next_byte() {
+        let mut parser = SseParser::default();
+        let mut events = Vec::new();
+        parser
+            .push_bytes(b"event: text_delta\rdata: hello\r\r", &mut |e, d| {
+                events.push((e.to_string(), d.to_string()));
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(
+            events,
+            vec![("text_delta".to_string(), "hello".to_string())]
+        );
     }
 }

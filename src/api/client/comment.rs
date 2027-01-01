@@ -207,26 +207,9 @@ impl ApiClient {
         &self,
         goal_ids: &[&str],
     ) -> (HashMap<String, Vec<Comment>>, Vec<RelatedFetchError>) {
-        let futures: Vec<_> = goal_ids.iter().map(|g| self.list_comments(g)).collect();
-        let results = futures::future::join_all(futures).await;
-
-        let mut map = HashMap::new();
-        let mut errors = Vec::new();
-        for (i, result) in results.into_iter().enumerate() {
-            match result {
-                Ok(resp) => {
-                    map.insert(goal_ids[i].to_string(), resp.comments);
-                }
-                Err(e) => {
-                    errors.push(RelatedFetchError {
-                        kind: "comments",
-                        goal_id: goal_ids[i].to_string(),
-                        message: e.to_string(),
-                    });
-                }
-            }
-        }
-
-        (map, errors)
+        super::related::fetch(goal_ids, "comments", |id| async move {
+            Ok(self.list_comments(id).await?.comments)
+        })
+        .await
     }
 }

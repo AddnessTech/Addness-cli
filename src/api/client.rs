@@ -28,6 +28,7 @@ mod personal;
 mod quick_memo;
 mod rate_limit;
 mod referral;
+mod related;
 mod search;
 mod streak;
 #[cfg(test)]

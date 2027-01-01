@@ -402,30 +402,10 @@ impl ApiClient {
         &self,
         goal_ids: &[&str],
     ) -> (HashMap<String, Vec<Deliverable>>, Vec<RelatedFetchError>) {
-        let futures: Vec<_> = goal_ids
-            .iter()
-            .map(|g| self.get_goal_deliverables(g))
-            .collect();
-        let results = futures::future::join_all(futures).await;
-
-        let mut map = HashMap::new();
-        let mut errors = Vec::new();
-        for (i, result) in results.into_iter().enumerate() {
-            match result {
-                Ok(resp) => {
-                    map.insert(goal_ids[i].to_string(), resp.data.deliverables);
-                }
-                Err(e) => {
-                    errors.push(RelatedFetchError {
-                        kind: "deliverables",
-                        goal_id: goal_ids[i].to_string(),
-                        message: e.to_string(),
-                    });
-                }
-            }
-        }
-
-        (map, errors)
+        super::related::fetch(goal_ids, "deliverables", |id| async move {
+            Ok(self.get_goal_deliverables(id).await?.data.deliverables)
+        })
+        .await
     }
 }
 
